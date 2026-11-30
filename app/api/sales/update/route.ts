@@ -56,7 +56,7 @@ export async function POST(request: Request) {
     const admin = createPgAdminClient();
     const { data: sale, error: readError } = await admin
       .from('crm_sales')
-      .select('id,quote_id,owner_user_id,owner_name,device_count,amount,price_source,status,sale_date,note,sale_type,rental_start_date,rental_end_date,rental_monthly_amount,hardware_amount,sales_channel,source,billing_start_date,contract_no,contract_months,contract_ended_on,pos_kind,gmu_unit_price,gmu_currency')
+      .select('id,quote_id,owner_user_id,owner_name,device_count,amount,price_source,status,sale_date,note,sale_type,rental_start_date,rental_end_date,rental_monthly_amount,hardware_amount,sales_channel,source,billing_start_date,contract_no,contract_months,contract_ended_on,pos_kind,gmu_unit_price,gmu_currency,gmu_start_date,gmu_term_years')
       .eq('id', saleId)
       .maybeSingle();
     if (readError) return NextResponse.json({ message: readError.message }, { status: 400 });
@@ -185,6 +185,8 @@ export async function POST(request: Request) {
       pos_kind: (sale as any).pos_kind ?? null,
       gmu_unit_price: (sale as any).gmu_unit_price == null ? null : Number((sale as any).gmu_unit_price),
       gmu_currency: (sale as any).gmu_currency ?? null,
+      gmu_start_date: (sale as any).gmu_start_date ? String((sale as any).gmu_start_date).slice(0, 10) : null,
+      gmu_term_years: (sale as any).gmu_term_years ?? null,
     });
     if ('error' in contract) return NextResponse.json({ message: contract.error }, { status: 400 });
 

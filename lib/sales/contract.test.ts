@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { contractEndDate, parseContractFields } from './contract';
+import { contractEndDate, gmuSchedule, parseContractFields } from './contract';
+
+describe('gmuSchedule', () => {
+  it('start falls back, renews yearly within term', () => {
+    const s = gmuSchedule({ billing_start_date: '2027-03-01', gmu_term_years: 2, gmu_unit_price: 10, device_count: 5 }, '2027-06-01');
+    expect(s).toEqual({ start: '2027-03-01', end: '2029-02-28', next: '2028-03-01', yearly: 50, total: 100 });
+    expect(gmuSchedule({ gmu_start_date: '2026-01-01', gmu_term_years: 1 }, '2027-06-01').next).toBeNull();
+  });
+});
 
 describe('parseContractFields', () => {
   it('keeps current values when fields are not sent', () => {

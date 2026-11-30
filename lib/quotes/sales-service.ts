@@ -56,6 +56,8 @@ export type SaleRow = {
   pos_kind: string | null;
   gmu_unit_price: number | null;
   gmu_currency: string | null;
+  gmu_start_date: string | null;
+  gmu_term_years: number | null;
 };
 
 export type RentalPeriod = { start: string | null; end: string | null };
@@ -224,6 +226,8 @@ export async function listSales(filter: SalesFilter, page: { limit: number; offs
              to_jsonb(s) ->> 'pos_kind' as pos_kind,
              (to_jsonb(s) ->> 'gmu_unit_price')::float8 as gmu_unit_price,
              to_jsonb(s) ->> 'gmu_currency' as gmu_currency,
+             to_jsonb(s) ->> 'gmu_start_date' as gmu_start_date,
+             (to_jsonb(s) ->> 'gmu_term_years')::int as gmu_term_years,
              coalesce(q.total_device_count, 0) as quote_device_count,
              coalesce(q.total_amount, 0)::float8 as quote_amount
       from public.crm_sales s

@@ -12,7 +12,33 @@ export type ContractFields = {
   /** VUK507 yıllık GMU ücreti, cihaz başı (firmaya göre değişir). */
   gmu_unit_price?: number | null;
   gmu_currency?: 'USD' | 'TRY' | 'EUR' | null;
+  /** GMU faturalama başlangıcı (boşsa fatura başlangıcı / satış tarihi). */
+  gmu_start_date?: string | null;
+  /** GMU sözleşme süresi (yıl). */
+  gmu_term_years?: number | null;
 };
+
+/** GMU dönemi: başlangıç, bitiş (son gün), sıradaki yenileme, toplam tutar. */
+export function gmuSchedule(input: {
+  gmu_start_date?: string | null; billing_start_date?: string | null; sale_date?: string | null;
+  gmu_term_years?: number | null; gmu_unit_price?: number | null; device_count?: number | null;
+}, today = new Date().toISOString().slice(0, 10)) {
+  const start = [input.gmu_start_date, input.billing_start_date, input.sale_date]
+    .map((v) => String(v ?? '').slice(0, 10)).find((v) => ISO.test(v)) ?? null;
+  const years = input.gmu_term_years ?? null;
+  const end = start && years ? contractEndDate(start, years * 12) : null;
+  let next: string | null = null;
+  if (start) {
+    const [y, m, d] = start.split('-').map(Number);
+    for (let k = 1; k <= 50; k += 1) {
+      const candidate = new Date(Date.UTC(y + k, m - 1, d)).toISOString().slice(0, 10);
+      if (end && candidate > end) break;
+      if (candidate >= today) { next = candidate; break; }
+    }
+  }
+  const yearly = (input.gmu_unit_price ?? 0) * (input.device_count ?? 0);
+  return { start, end, next, yearly, total: years ? yearly * years : null };
+}
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -57,7 +83,7 @@ export function parseContractFields(
 
   const value: ContractFields = { billing_start_date: billing, contract_no: contractNo, contract_months: months, contract_ended_on: ended };
 
-  if (has('pos_kind') || has('gmu_unit_price') || has('gmu_currency')) {
+  if (['pos_kind', 'gmu_unit_price', 'gmu_currency', 'gmu_start_date', 'gmu_term_years'].some(has)) {
     let kind = current.pos_kind ?? null;
     if (has('pos_kind')) {
       const raw = String(body.pos_kind ?? '').trim();
@@ -80,10 +106,26 @@ export function parseContractFields(
       if (raw && !['USD', 'TRY', 'EUR'].includes(raw)) return { error: 'GMU para birimi geçersiz.' };
       currency = (raw || null) as 'USD' | 'TRY' | 'EUR' | null;
     }
+    let gmuStart = current.gmu_start_date ?? null;
+    if (has('gmu_start_date')) {
+      const raw = String(body.gmu_start_date ?? '').trim().slice(0, 10);
+      if (raw && !ISO.test(raw)) return { error: 'GMU başlangıç tarihi geçersiz.' };
+      gmuStart = raw || null;
+    }
+    let term = current.gmu_term_years ?? null;
+    if (has('gmu_term_years')) {
+      const raw = body.gmu_term_years;
+      if (raw == null || String(raw).trim() === '') term = null;
+      else {
+        const n = Number(raw);
+        if (!Number.isInteger(n) || n < 1 || n > 10) return { error: 'GMU süresi 1-10 yıl olmalı.' };
+        term = n;
+      }
+    }
     // GMU yalnız VUK507'de anlamlı.
-    if (kind !== 'vuk507') { price = null; currency = null; }
+    if (kind !== 'vuk507') { price = null; currency = null; gmuStart = null; term = null; }
     else if (price != null && !currency) currency = 'USD';
-    Object.assign(value, { pos_kind: kind, gmu_unit_price: price, gmu_currency: currency });
+    Object.assign(value, { pos_kind: kind, gmu_unit_price: price, gmu_currency: currency, gmu_start_date: gmuStart, gmu_term_years: term });
   }
 
   return { value };

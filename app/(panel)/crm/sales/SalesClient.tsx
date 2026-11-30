@@ -17,6 +17,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import SalesReportDownload from '@/components/sales/SalesReportDownload';
 import { FilterBar, ScopeLabel } from '@/components/filters/FilterBar';
 import { useUrlFilters } from '@/lib/filters/use-url-filters';
+import { gmuSchedule } from '@/lib/sales/contract';
 import { filtersToQuery, type FilterOption } from '@/lib/filters/schema';
 import type { Department } from '@/lib/departments';
 import { salesFilterConfig } from '@/lib/quotes/sales-filters';
@@ -71,12 +72,14 @@ type SaleRow = {
   pos_kind?: string | null;
   gmu_unit_price?: number | null;
   gmu_currency?: string | null;
+  gmu_start_date?: string | null;
+  gmu_term_years?: number | null;
 };
 
 // Sözleşme süresiz: fatura başlangıcından bitiş tarihine (Sözleşmeyi Bitir) kadar her ay devam eder.
 // VUK507 (058): yıllık GMU ücreti firmaya göre değişir, cihaz başı satışta girilir.
-type ContractForm = { billing: string; no: string; ended: string; posKind: '' | 'eft_pos' | 'vuk507'; gmuPrice: string; gmuCurrency: string };
-const emptyContract = (): ContractForm => ({ billing: '', no: '', ended: '', posKind: '', gmuPrice: '', gmuCurrency: 'USD' });
+type ContractForm = { billing: string; no: string; ended: string; posKind: '' | 'eft_pos' | 'vuk507'; gmuPrice: string; gmuCurrency: string; gmuStart: string; gmuYears: string };
+const emptyContract = (): ContractForm => ({ billing: '', no: '', ended: '', posKind: '', gmuPrice: '', gmuCurrency: 'USD', gmuStart: '', gmuYears: '1' });
 const contractPayload = (form: ContractForm) => {
   // GMU eklendiyse satış VUK507; eklenmediyse işaretsiz kalır (geçmiş satışlar ayrıştırılmaz).
   const gmu = form.posKind === 'vuk507' && form.gmuPrice.trim() !== '' ? Number(form.gmuPrice.replace(',', '.')) : null;
@@ -87,6 +90,8 @@ const contractPayload = (form: ContractForm) => {
     pos_kind: form.posKind === 'vuk507' ? 'vuk507' : null,
     gmu_unit_price: gmu != null && Number.isFinite(gmu) ? gmu : null,
     gmu_currency: gmu != null ? form.gmuCurrency || 'USD' : null,
+    gmu_start_date: form.posKind === 'vuk507' ? form.gmuStart || null : null,
+    gmu_term_years: form.posKind === 'vuk507' && form.gmuYears ? Number(form.gmuYears) : null,
   };
 };
 
@@ -219,6 +224,8 @@ export default function SalesClient() {
       posKind: row.pos_kind === 'vuk507' ? 'vuk507' : '',
       gmuPrice: row.gmu_unit_price == null ? '' : String(row.gmu_unit_price),
       gmuCurrency: row.gmu_currency || 'USD',
+      gmuStart: String(row.gmu_start_date ?? '').slice(0, 10),
+      gmuYears: row.gmu_term_years ? String(row.gmu_term_years) : '1',
     });
     setMsg(null);
     if (!options) void loadOptions();
@@ -431,6 +438,10 @@ export default function SalesClient() {
                       {row.pos_kind === 'vuk507' ? (
                         <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 2 }}>
                           VUK507{row.gmu_unit_price != null ? ` · GMU ${Number(row.gmu_unit_price).toLocaleString('tr-TR')} ${row.gmu_currency ?? 'USD'}/yıl` : ''}
+                          {(() => {
+                            const s = gmuSchedule({ ...row, sale_date: row.sale_date, device_count: Number(row.device_count ?? 0) });
+                            return s.next ? ` · yenileme ${fmtDate(s.next)}` : s.end ? ` · bitti ${fmtDate(s.end)}` : '';
+                          })()}
                         </div>
                       ) : null}
                       {row.quote_id && deviceDiff !== 0 ? <div style={{ fontSize: 12, color: 'var(--text-3)' }}>teklif {Number(row.quote_device_count ?? 0).toLocaleString('tr-TR')} ({deviceDiff > 0 ? '+' : ''}{deviceDiff})</div> : null}
@@ -776,11 +787,34 @@ function ContractFields({ value, onChange, saleDate }: { value: ContractForm; on
                 <option value="TRY">TRY</option>
                 <option value="EUR">EUR</option>
               </select>
-              <button type="button" onClick={() => onChange({ ...value, posKind: '', gmuPrice: '' })} style={{ ...inputStyle, width: 'auto', cursor: 'pointer' }} title="GMU'yu kaldır">Kaldır</button>
+              <button type="button" onClick={() => onChange({ ...value, posKind: '', gmuPrice: '', gmuStart: '' })} style={{ ...inputStyle, width: 'auto', cursor: 'pointer' }} title="GMU'yu kaldır">Kaldır</button>
             </div>
           </label>
         )}
+        {value.posKind === 'vuk507' ? (
+          <>
+            <label style={{ ...fieldStyle, marginBottom: 0 }}>
+              <span style={labelStyle}>GMU Fatura Başlangıcı</span>
+              <input type="date" value={value.gmuStart} onChange={(e) => onChange({ ...value, gmuStart: e.target.value })} style={inputStyle} />
+            </label>
+            <label style={{ ...fieldStyle, marginBottom: 0 }}>
+              <span style={labelStyle}>GMU Sözleşme Süresi</span>
+              <select value={value.gmuYears} onChange={(e) => onChange({ ...value, gmuYears: e.target.value })} style={inputStyle}>
+                {[1, 2, 3, 4, 5].map((y) => <option key={y} value={String(y)}>{y} yıl</option>)}
+              </select>
+            </label>
+          </>
+        ) : null}
       </div>
+      {value.posKind === 'vuk507' ? (() => {
+        const s = gmuSchedule({ gmu_start_date: value.gmuStart, billing_start_date: value.billing, sale_date: saleDate, gmu_term_years: Number(value.gmuYears) || null });
+        return s.start ? (
+          <small style={{ ...hintStyle, display: 'block', marginTop: 8 }}>
+            GMU {fmtDate(s.start)} – {fmtDate(s.end)}{s.next ? ` · sıradaki yenileme ${fmtDate(s.next)}` : ''}
+            {value.gmuStart ? '' : ' (başlangıç boş: fatura başlangıcı / satış tarihi)'}
+          </small>
+        ) : null;
+      })() : null}
       <small style={{ ...hintStyle, display: 'block', marginTop: 8 }}>
         {value.billing ? '' : 'Fatura başlangıcı boşsa satış tarihi kullanılır. '}
         {value.ended ? `Sözleşme ${fmtDate(value.ended)} tarihinde bitiyor.` : 'Bitiş girilmedikçe sözleşme her ay devam eder.'}
