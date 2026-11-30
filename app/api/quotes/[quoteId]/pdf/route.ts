@@ -501,7 +501,9 @@ function groupItemsByProduct(items: QuoteItem[]) {
   return Array.from(groups.values());
 }
 
-function drawQuoteSummaryPage(page: PDFPage, fonts: PdfFonts, customerName: string, items: QuoteItem[], pageNo = 1, pageCount = 1) {
+type PdfGmu = { price: number; currency: string; years: number } | null;
+
+function drawQuoteSummaryPage(page: PDFPage, fonts: PdfFonts, customerName: string, items: QuoteItem[], pageNo = 1, pageCount = 1, gmu: PdfGmu = null) {
   const pageWidth = page.getWidth();
   const pageHeight = page.getHeight();
 
@@ -610,6 +612,18 @@ function drawQuoteSummaryPage(page: PDFPage, fonts: PdfFonts, customerName: stri
     drawRight(page, value, tableX + tableW - 10, y, 9.5, index === 2 ? fonts.bold : fonts.regular, TEXT);
   });
 
+  // VUK507 GMU (060): cihaz basi yillik ucret, toplamlarin solunda ayri kutu.
+  if (gmu) {
+    const devices = items.filter((item) => !isRecurring(item)).reduce((sum, item) => sum + toNumber(item.quantity), 0);
+    const boxW = summaryX - tableX - 12;
+    const boxH = summaryRowH * 3;
+    page.drawRectangle({ x: tableX, y: summaryTop - boxH, width: boxW, height: boxH, color: rgb(1, 0.97, 0.9), borderColor: rgb(0.96, 0.62, 0.04), borderWidth: 0.8 });
+    page.drawText('GMU (VUK507) - Yıllık', { x: tableX + 9, y: summaryTop - 22, size: 10, font: fonts.bold, color: DARK_BLUE });
+    drawFitted(page, `Cihaz başı: ${money(gmu.price)} ${gmu.currency} / yıl`, tableX + 9, summaryTop - 44, boxW - 18, 9, fonts.regular, TEXT);
+    drawFitted(page, `${devices} cihaz · ${money(gmu.price * devices)} ${gmu.currency} / yıl · ${gmu.years} yıl`, tableX + 9, summaryTop - 62, boxW - 18, 9, fonts.regular, TEXT);
+    drawFitted(page, 'Genel toplama dahil değildir.', tableX + 9, summaryTop - 80, boxW - 18, 8, fonts.regular, TEXT);
+  }
+
   // Sartlar referanstaki gibi alt bolumde sabitlenir.
   const termsY = 220;
   page.drawText('Şartlar ve Koşullar:', { x: 28, y: termsY, size: 13.2, font: fonts.bold, color: DARK_BLUE });
@@ -622,13 +636,14 @@ function drawQuoteSummaryPage(page: PDFPage, fonts: PdfFonts, customerName: stri
     'Sipariş tarihine göre temin süresi değişmektedir. Standart teslimat süremiz 12 haftadır. Sipariş onayı sonrası net teslim tarihi için lütfen bizlerden bilgi alınız.',
     'Teklifimiz 15 gün süre ile geçerlidir.',
   ];
+  if (gmu) terms.splice(1, 0, `GMU ücreti cihaz başı yıllık ${money(gmu.price)} ${gmu.currency} olup fatura başlangıç tarihinden itibaren ${gmu.years} yıl süreyle yıllık faturalandırılır.`);
 
   let y = termsY - 27;
   for (const term of terms) {
     const wrapped = chunkText(term, 88);
     wrapped.forEach((line, lineIndex) => {
       page.drawText(`${lineIndex === 0 ? '• ' : '  '}${line}`, { x: 28, y, size: 7.7, font: fonts.regular, color: TEXT });
-      y -= 15;
+      y -= gmu ? 12.5 : 15; // extra GMU bullet must still clear the footer
     });
   }
 }
@@ -639,6 +654,7 @@ async function addPricingPagesForProducts(args: {
   fonts: PdfFonts;
   customerName: string;
   items: QuoteItem[];
+  gmu?: PdfGmu;
 }) {
   const pricingTemplateIndex = Math.min(10, args.templateDoc.getPageCount() - 1);
   const groups = groupItemsByProduct(args.items);
@@ -650,7 +666,7 @@ async function addPricingPagesForProducts(args: {
 
     for (let index = 0; index < safeChunks.length; index += 1) {
       const page = await copyTemplatePage({ source: args.templateDoc, target: args.outputDoc, index: pricingTemplateIndex });
-      drawQuoteSummaryPage(page, args.fonts, args.customerName, safeChunks[index], index + 1, safeChunks.length);
+      drawQuoteSummaryPage(page, args.fonts, args.customerName, safeChunks[index], index + 1, safeChunks.length, args.gmu ?? null);
     }
   }
 }
@@ -805,6 +821,9 @@ export async function GET(
       fonts,
       customerName: customerNameUpper,
       items: usableItems,
+      gmu: (quote as any).gmu_unit_price != null
+        ? { price: toNumber((quote as any).gmu_unit_price), currency: String((quote as any).gmu_currency || 'USD'), years: toNumber((quote as any).gmu_term_years) || 1 }
+        : null,
     });
 
     // 5) Yeni şablonun 12. kapanış sayfası en sona aynen eklenir.
