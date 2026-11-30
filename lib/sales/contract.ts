@@ -7,6 +7,11 @@ export type ContractFields = {
   contract_months: number | null;
   /** Sözleşme bitişi; boşsa sözleşme devam ediyor. */
   contract_ended_on: string | null;
+  /** Cihaz tipi (058): eft_pos | vuk507. */
+  pos_kind?: 'eft_pos' | 'vuk507' | null;
+  /** VUK507 yıllık GMU ücreti, cihaz başı (firmaya göre değişir). */
+  gmu_unit_price?: number | null;
+  gmu_currency?: 'USD' | 'TRY' | 'EUR' | null;
 };
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -50,7 +55,38 @@ export function parseContractFields(
   }
   if (ended && billing && ended < billing) return { error: 'Sözleşme bitişi fatura başlangıcından önce olamaz.' };
 
-  return { value: { billing_start_date: billing, contract_no: contractNo, contract_months: months, contract_ended_on: ended } };
+  const value: ContractFields = { billing_start_date: billing, contract_no: contractNo, contract_months: months, contract_ended_on: ended };
+
+  if (has('pos_kind') || has('gmu_unit_price') || has('gmu_currency')) {
+    let kind = current.pos_kind ?? null;
+    if (has('pos_kind')) {
+      const raw = String(body.pos_kind ?? '').trim();
+      if (raw && raw !== 'eft_pos' && raw !== 'vuk507') return { error: 'Cihaz tipi geçersiz.' };
+      kind = (raw || null) as 'eft_pos' | 'vuk507' | null;
+    }
+    let price = current.gmu_unit_price ?? null;
+    if (has('gmu_unit_price')) {
+      const raw = body.gmu_unit_price;
+      if (raw == null || String(raw).trim() === '') price = null;
+      else {
+        const n = Number(String(raw).replace(',', '.'));
+        if (!Number.isFinite(n) || n < 0) return { error: 'GMU ücreti geçersiz.' };
+        price = Math.round(n * 100) / 100;
+      }
+    }
+    let currency = current.gmu_currency ?? null;
+    if (has('gmu_currency')) {
+      const raw = String(body.gmu_currency ?? '').trim().toUpperCase();
+      if (raw && !['USD', 'TRY', 'EUR'].includes(raw)) return { error: 'GMU para birimi geçersiz.' };
+      currency = (raw || null) as 'USD' | 'TRY' | 'EUR' | null;
+    }
+    // GMU yalnız VUK507'de anlamlı.
+    if (kind !== 'vuk507') { price = null; currency = null; }
+    else if (price != null && !currency) currency = 'USD';
+    Object.assign(value, { pos_kind: kind, gmu_unit_price: price, gmu_currency: currency });
+  }
+
+  return { value };
 }
 
 /** Fatura başlangıcı (yoksa satış tarihi) + süre → sözleşme bitişi (son gün). */

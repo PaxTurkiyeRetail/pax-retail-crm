@@ -41,6 +41,9 @@ const createSchema = z.object({
   billing_start_date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fatura başlangıç tarihi geçersiz.').nullish().or(z.literal('')),
   contract_no: z.string().trim().max(80).nullish(),
   contract_ended_on: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Sözleşme bitiş tarihi geçersiz.').nullish().or(z.literal('')),
+  pos_kind: z.enum(['eft_pos', 'vuk507']).nullish().or(z.literal('')),
+  gmu_unit_price: z.number().min(0, 'GMU ücreti geçersiz.').nullish(),
+  gmu_currency: z.enum(['USD', 'TRY', 'EUR']).nullish().or(z.literal('')),
   contract_months: z.number().int().min(1, 'Sözleşme süresi 1-240 ay arasında olmalı.').max(240, 'Sözleşme süresi 1-240 ay arasında olmalı.').nullish(),
 });
 
@@ -91,10 +94,14 @@ export async function POST(request: Request) {
       contract_months: input.contract_months ?? null,
       contract_ended_on: input.contract_ended_on || null,
     };
-    if (result.id && (contract.billing_start_date || contract.contract_no || contract.contract_months || contract.contract_ended_on)) {
+    const posKind = input.pos_kind || null;
+    const gmuPrice = posKind === 'vuk507' ? (input.gmu_unit_price ?? null) : null;
+    const gmuCurrency = gmuPrice != null ? (input.gmu_currency || 'USD') : null;
+    if (result.id && (contract.billing_start_date || contract.contract_no || contract.contract_months || contract.contract_ended_on || posKind)) {
       await db.query(
-        `update public.crm_sales set billing_start_date = $2::date, contract_no = $3, contract_months = $4, contract_ended_on = $5::date where id = $1`,
-        [result.id, contract.billing_start_date, contract.contract_no, contract.contract_months, contract.contract_ended_on],
+        `update public.crm_sales set billing_start_date = $2::date, contract_no = $3, contract_months = $4, contract_ended_on = $5::date,
+                pos_kind = $6, gmu_unit_price = $7, gmu_currency = $8 where id = $1`,
+        [result.id, contract.billing_start_date, contract.contract_no, contract.contract_months, contract.contract_ended_on, posKind, gmuPrice, gmuCurrency],
       );
     }
 
