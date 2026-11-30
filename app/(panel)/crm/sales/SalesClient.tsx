@@ -78,13 +78,13 @@ type SaleRow = {
 type ContractForm = { billing: string; no: string; ended: string; posKind: '' | 'eft_pos' | 'vuk507'; gmuPrice: string; gmuCurrency: string };
 const emptyContract = (): ContractForm => ({ billing: '', no: '', ended: '', posKind: '', gmuPrice: '', gmuCurrency: 'USD' });
 const contractPayload = (form: ContractForm) => {
-  // GMU girildiyse cihaz VUK507, girilmediyse EFT-POS — ayrı seçim yok.
-  const gmu = form.gmuPrice.trim() !== '' ? Number(form.gmuPrice.replace(',', '.')) : null;
+  // GMU eklendiyse satış VUK507; eklenmediyse işaretsiz kalır (geçmiş satışlar ayrıştırılmaz).
+  const gmu = form.posKind === 'vuk507' && form.gmuPrice.trim() !== '' ? Number(form.gmuPrice.replace(',', '.')) : null;
   return {
     billing_start_date: form.billing || null,
     contract_no: form.no.trim() || null,
     contract_ended_on: form.ended || null,
-    pos_kind: gmu != null && Number.isFinite(gmu) ? 'vuk507' : 'eft_pos',
+    pos_kind: form.posKind === 'vuk507' ? 'vuk507' : null,
     gmu_unit_price: gmu != null && Number.isFinite(gmu) ? gmu : null,
     gmu_currency: gmu != null ? form.gmuCurrency || 'USD' : null,
   };
@@ -216,7 +216,7 @@ export default function SalesClient() {
       billing: String(row.billing_start_date ?? '').slice(0, 10),
       no: row.contract_no ?? '',
       ended: String(row.contract_ended_on ?? '').slice(0, 10),
-      posKind: row.pos_kind === 'vuk507' || row.pos_kind === 'eft_pos' ? row.pos_kind : '',
+      posKind: row.pos_kind === 'vuk507' ? 'vuk507' : '',
       gmuPrice: row.gmu_unit_price == null ? '' : String(row.gmu_unit_price),
       gmuCurrency: row.gmu_currency || 'USD',
     });
@@ -428,9 +428,9 @@ export default function SalesClient() {
                     </td>
                     <td style={tableCell}>
                       <b>{Number(row.device_count ?? 0).toLocaleString('tr-TR')}</b>
-                      {row.pos_kind === 'vuk507' && row.gmu_unit_price != null ? (
+                      {row.pos_kind === 'vuk507' ? (
                         <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 2 }}>
-                          VUK507 · GMU {Number(row.gmu_unit_price).toLocaleString('tr-TR')} {row.gmu_currency ?? 'USD'}/yıl
+                          VUK507{row.gmu_unit_price != null ? ` · GMU ${Number(row.gmu_unit_price).toLocaleString('tr-TR')} ${row.gmu_currency ?? 'USD'}/yıl` : ''}
                         </div>
                       ) : null}
                       {row.quote_id && deviceDiff !== 0 ? <div style={{ fontSize: 12, color: 'var(--text-3)' }}>teklif {Number(row.quote_device_count ?? 0).toLocaleString('tr-TR')} ({deviceDiff > 0 ? '+' : ''}{deviceDiff})</div> : null}
@@ -762,9 +762,13 @@ function ContractFields({ value, onChange, saleDate }: { value: ContractForm; on
         </label>
       </div>
       <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', marginTop: 12 }}>
-        {(
+        {value.posKind !== 'vuk507' ? (
+          <div style={{ display: 'flex', alignItems: 'end' }}>
+            <button type="button" onClick={() => onChange({ ...value, posKind: 'vuk507' })} style={{ ...inputStyle, width: 'auto', cursor: 'pointer', fontWeight: 700 }} title="VUK507 cihaz: yıllık GMU ücreti ekle">+ GMU</button>
+          </div>
+        ) : (
           <label style={{ ...fieldStyle, marginBottom: 0 }}>
-            <span style={labelStyle}>GMU Yıllık Ücret (cihaz başı) — girilirse VUK507</span>
+            <span style={labelStyle}>VUK507 · GMU Yıllık Ücret (cihaz başı)</span>
             <div style={{ display: 'flex', gap: 6 }}>
               <input inputMode="decimal" value={value.gmuPrice} onChange={(e) => onChange({ ...value, gmuPrice: e.target.value })} placeholder="Örn. 25" style={{ ...inputStyle, flex: 1, minWidth: 0 }} />
               <select value={value.gmuCurrency} onChange={(e) => onChange({ ...value, gmuCurrency: e.target.value })} style={{ ...inputStyle, width: 'auto' }}>
@@ -772,6 +776,7 @@ function ContractFields({ value, onChange, saleDate }: { value: ContractForm; on
                 <option value="TRY">TRY</option>
                 <option value="EUR">EUR</option>
               </select>
+              <button type="button" onClick={() => onChange({ ...value, posKind: '', gmuPrice: '' })} style={{ ...inputStyle, width: 'auto', cursor: 'pointer' }} title="GMU'yu kaldır">Kaldır</button>
             </div>
           </label>
         )}
