@@ -278,6 +278,43 @@ export default function SozlesmeFaturalamaClient() {
               </div>
               <p className="kpe-note">* Sözleşme başlangıcı girilmemiş; ilk fatura dönemi kullanıldı.</p>
             </section>
+
+            {data.gmu && data.gmu.rows.length > 0 && (
+              <section className="kpe-section">
+                <h2 className="kpe-title" style={{ marginBottom: 18 }}>VUK507 · GMU yıllık sözleşmeler</h2>
+                <div className="kpe-kpis" style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', marginBottom: 12 }}>
+                  <div className="kpe-card"><div className="kpe-help">Aktif GMU</div><div className="kpe-kpi-val">{fmt(data.gmu.aktif)}</div></div>
+                  <div className="kpe-card"><div className="kpe-help">VUK507 cihaz</div><div className="kpe-kpi-val">{fmt(data.gmu.cihaz)}</div></div>
+                  <div className="kpe-card"><div className="kpe-help">Yıllık GMU (USD)</div><div className="kpe-kpi-val">{usd(data.gmu.yillikUsd)}</div></div>
+                  <div className="kpe-card"><div className="kpe-help">60 gün içinde yenileme</div><div className="kpe-kpi-val" style={{ color: data.gmu.yaklasanYenileme ? ORANGE : undefined }}>{fmt(data.gmu.yaklasanYenileme)}</div></div>
+                </div>
+                <div className="kpe-card kpe-scroll">
+                  <table className="kpe-htable">
+                    <thead>
+                      <tr>
+                        <th className="l">Firma</th><th className="l">Satıcı</th><th>Adet</th><th>Birim/yıl</th><th>Yıllık</th>
+                        <th>Başlangıç</th><th>Süre</th><th>Bitiş</th><th>Sıradaki yenileme</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.gmu.rows.map((r) => (
+                        <tr key={r.saleId} style={r.durum === 'biten' ? { opacity: 0.55 } : undefined}>
+                          <td className="l firm">{r.musteri}</td>
+                          <td className="l">{r.owner}</td>
+                          <td>{fmt(r.adet)}</td>
+                          <td>{fmt(r.birim)} {r.currency}</td>
+                          <td><b>{fmt(r.yillik)} {r.currency}</b></td>
+                          <td>{r.start ? dt(r.start) : '—'}</td>
+                          <td>{r.years ? `${r.years} yıl` : 'Süresiz'}</td>
+                          <td>{r.end ? dt(r.end) : '—'}</td>
+                          <td style={{ fontWeight: 700, color: r.durum === 'biten' ? undefined : ORANGE }}>{r.durum === 'biten' ? 'Bitti' : r.next ? dt(r.next) : '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
           </>
         )}
       </div>

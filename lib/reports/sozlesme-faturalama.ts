@@ -1,5 +1,6 @@
 import { db } from '@/lib/db';
 import { INTEGRATION_DEVICE_SERVICE_KEYS } from '@/lib/sales/service-invoices-shared';
+import { gmuSchedule } from '@/lib/sales/contract';
 
 // Sözleşme / Faturalama raporu (057). Kaynak: Hizmet Faturaları (crm_service_invoices) — KasaPOS Adet & Tutar
 // ile aynı süzgeç (KasaPOS kalemleri; adet = quantity, tutar = USD total_price).
@@ -46,8 +47,56 @@ export type SozlesmeFaturalamaPayload = {
     baslangicGirilmemis: number;
     yaklasanBitis: number;
   };
+  /** VUK507 yıllık GMU sözleşmeleri (058/059). */
+  gmu: {
+    rows: GmuRow[];
+    aktif: number; cihaz: number; yillikUsd: number; yaklasanYenileme: number; biten: number;
+  };
   generatedAt: string;
 };
+
+export type GmuRow = {
+  saleId: string; customerId: string; musteri: string; owner: string;
+  adet: number; birim: number; currency: string; yillik: number;
+  start: string | null; end: string | null; next: string | null; years: number | null; durum: 'aktif' | 'biten';
+};
+
+async function buildGmu(today: string): Promise<SozlesmeFaturalamaPayload['gmu']> {
+  const { rows } = await db.query<{
+    id: string; musteri_id: string; musteri: string; owner: string; device_count: number;
+    gmu_unit_price: number | null; gmu_currency: string | null; gmu_start_date: string | null;
+    billing_start_date: string | null; sale_date: string | null; gmu_term_years: number | null;
+  }>(
+    `select s.id::text as id, s.customer_id::text as musteri_id, coalesce(m.musteri, '—') as musteri,
+            coalesce(nullif(trim(s.owner_name), ''), '—') as owner, coalesce(s.device_count, 0)::int as device_count,
+            s.gmu_unit_price::float8 as gmu_unit_price, s.gmu_currency, s.gmu_start_date::text as gmu_start_date,
+            s.billing_start_date::text as billing_start_date, s.sale_date::text as sale_date, s.gmu_term_years
+       from public.crm_sales s
+       left join public.musteriler m on m.id = s.customer_id
+      where s.status = 'active' and s.pos_kind = 'vuk507'`,
+  );
+  const in60 = new Date(`${today}T00:00:00Z`);
+  in60.setUTCDate(in60.getUTCDate() + 60);
+  const limit = in60.toISOString().slice(0, 10);
+  const list: GmuRow[] = rows.map((r) => {
+    const s = gmuSchedule({ ...r, device_count: r.device_count }, today);
+    const ended = Boolean(s.end && s.end < today);
+    return <GmuRow>{
+      saleId: r.id, customerId: r.musteri_id, musteri: r.musteri, owner: r.owner,
+      adet: r.device_count, birim: r.gmu_unit_price ?? 0, currency: r.gmu_currency ?? 'USD', yillik: s.yearly,
+      start: s.start, end: s.end, next: s.next, years: r.gmu_term_years, durum: ended ? 'biten' : 'aktif',
+    };
+  }).sort((a, b) => (a.next ?? '9999').localeCompare(b.next ?? '9999') || a.musteri.localeCompare(b.musteri, 'tr'));
+  const aktif = list.filter((r) => r.durum === 'aktif');
+  return {
+    rows: list,
+    aktif: aktif.length,
+    cihaz: aktif.reduce((t, r) => t + r.adet, 0),
+    yillikUsd: aktif.filter((r) => r.currency === 'USD').reduce((t, r) => t + r.yillik, 0),
+    yaklasanYenileme: aktif.filter((r) => r.next && r.next <= limit).length,
+    biten: list.length - aktif.length,
+  };
+}
 
 const mk = (v: string) => v.slice(0, 7);
 /** Rapor sayfasının ilk yılı (yönetim kararı: 2027 Ocak'tan başlar). */
@@ -247,6 +296,7 @@ export async function buildSozlesmeFaturalama({ year }: { year?: number } = {}):
       baslangicGirilmemis: list.filter((r) => r.source === 'fatura' && r.fromPeriod).length,
       yaklasanBitis: list.filter((r) => r.end && r.end >= today && r.end <= limit).length,
     },
+    gmu: await buildGmu(today),
     generatedAt: new Date().toISOString(),
   };
 }
