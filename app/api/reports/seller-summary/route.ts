@@ -99,7 +99,7 @@ export async function GET(request: Request) {
     const enriched = sellerRows.map((row) => {
       const rawKunye = kunyeMap.get(row.musteri_id) ?? null;
       const kunye = mapKunyeDbToUi(rawKunye);
-      const kunyeStatus = getKunyeStatus({ ...kunye, ...(rawKunye ?? {}), firma_adi: row.musteri, has_kunye_record: Boolean(kunye) });
+      const kunyeStatus = getKunyeStatus({ ...kunye, ...(rawKunye ?? {}), firma_adi: row.musteri, has_kunye_record: Boolean(kunye), customer_type: row.kayit_tipi === 'İş Ortağı' ? 'business_partner' : null });
       return {
         ...row,
         macro_faz: macroPhaseName(row.aktif_faz_no),

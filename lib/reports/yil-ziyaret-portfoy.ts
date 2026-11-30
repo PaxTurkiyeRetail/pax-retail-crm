@@ -121,6 +121,7 @@ const Q_KUNYE_HEALTH = `
            end as durum
     from public.musteriler m
     left join public.v_musteri_kunye_status k on k.musteri_id = m.id
+    where coalesce(m.customer_type, '') <> 'business_partner'
   )
   select owner,
          count(*) filter (where durum = 'Tamam')::int as tamam,

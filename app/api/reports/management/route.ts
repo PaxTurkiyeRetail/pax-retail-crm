@@ -61,6 +61,7 @@ export async function GET(request: Request) {
     const ids = baseRows.map((r) => r.musteri_id).filter(Boolean) as string[];
     const kunyeMap = new Map<string, any>();
     const latestActivityMap = new Map<string, any>();
+    const partnerIds = new Set<string>();
 
     if (ids.length) {
       const [kunyeler, activities] = await Promise.all([
@@ -80,6 +81,8 @@ export async function GET(request: Request) {
       ]);
 
       (kunyeler ?? []).forEach((row: any) => kunyeMap.set(row.musteri_id, row));
+      const types = await fetchAllByCustomerIds<any>(admin, 'musteriler', 'id,customer_type', ids, undefined, { idColumn: 'id' });
+      for (const t of types ?? []) partnerIds.add(t.customer_type === 'business_partner' ? String(t.id) : '');
       for (const row of activities ?? []) {
         if (!row?.musteri_id || latestActivityMap.has(row.musteri_id)) continue;
         if (!isDisplayableActivityRow(row)) continue;
@@ -97,7 +100,7 @@ export async function GET(request: Request) {
       const bekleyenTaraf = ((r.bekleyen_taraf ?? '').trim()) || UNSPECIFIED;
       const rawKunye = r.musteri_id ? (kunyeMap.get(r.musteri_id) ?? null) : null;
       const kunye = mapKunyeDbToUi(rawKunye);
-      const kunyeDurum = getKunyeStatus({ ...kunye, ...(rawKunye ?? {}), firma_adi: r.musteri, has_kunye_record: Boolean(kunye) }).status;
+      const kunyeDurum = getKunyeStatus({ ...kunye, ...(rawKunye ?? {}), firma_adi: r.musteri, has_kunye_record: Boolean(kunye), customer_type: r.musteri_id && partnerIds.has(String(r.musteri_id)) ? 'business_partner' : null }).status;
       const latestActivity = r.musteri_id ? latestActivityMap.get(r.musteri_id) ?? null : null;
       const slaState = getSlaState(latestActivity?.hedef_tarihi ?? null, latestActivity?.activity_status ?? null);
       return {

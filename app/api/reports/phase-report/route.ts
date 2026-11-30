@@ -83,6 +83,7 @@ export async function GET(request: Request) {
 
     const ids = filtered.map((r) => r.musteri_id).filter(Boolean);
     const kunyeMap = new Map<string, any>();
+    const partnerIds = new Set<string>();
     if (ids.length > 0) {
       const kunyeler = await fetchAllByCustomerIds<any>(
         admin,
@@ -94,12 +95,14 @@ export async function GET(request: Request) {
         const key = String((row as any).musteri_id ?? '').trim();
         if (key) kunyeMap.set(key, row);
       }
+      const types = await fetchAllByCustomerIds<any>(admin, 'musteriler', 'id,customer_type', ids, undefined, { idColumn: 'id' });
+      for (const t of types ?? []) if (t.customer_type === 'business_partner') partnerIds.add(String(t.id));
     }
 
     let enriched: PhaseRow[] = filtered.map((row) => {
       const rawKunye = kunyeMap.get(row.musteri_id) ?? null;
       const kunye = mapKunyeDbToUi(rawKunye);
-      const kunyeStatus = getKunyeStatus({ ...kunye, ...(rawKunye ?? {}), firma_adi: row.musteri, has_kunye_record: Boolean(kunye) });
+      const kunyeStatus = getKunyeStatus({ ...kunye, ...(rawKunye ?? {}), firma_adi: row.musteri, has_kunye_record: Boolean(kunye), customer_type: partnerIds.has(row.musteri_id) ? 'business_partner' : null });
       return {
         ...row,
         macro_group: macroGroup(row.aktif_faz_no),

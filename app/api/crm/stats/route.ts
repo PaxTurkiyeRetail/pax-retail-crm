@@ -84,9 +84,10 @@ export async function GET(request: Request) {
     const ids = baseRows.map((row: any) => String(row.musteri_id ?? '').trim()).filter(Boolean);
     // Entegrasyon: liste ile aynı kaynak (musteriler.integration_type_key, yoksa view değeri).
     const integrationMeta = ids.length
-      ? await fetchAllByCustomerIds<any>(admin, 'musteriler', 'id,integration_type_key', ids, undefined, { idColumn: 'id' })
+      ? await fetchAllByCustomerIds<any>(admin, 'musteriler', 'id,integration_type_key,customer_type', ids, undefined, { idColumn: 'id' })
       : [];
     const integrationMap = new Map(integrationMeta.map((row: any) => [String(row.id), row.integration_type_key]));
+    const customerTypeMap = new Map(integrationMeta.map((row: any) => [String(row.id), row.customer_type]));
     const kunyeler = ids.length
       ? await fetchAllByCustomerIds<any>(
           admin,
@@ -100,7 +101,7 @@ export async function GET(request: Request) {
     let enriched = baseRows.map((row: any) => {
       const rawKunye = kuyeMap.get(row.musteri_id) ?? null;
       const kunye = mapKunyeDbToUi(rawKunye);
-      const status = getKunyeStatus({ ...kunye, ...(rawKunye ?? {}), firma_adi: row.musteri, has_kunye_record: Boolean(kunye) });
+      const status = getKunyeStatus({ ...kunye, ...(rawKunye ?? {}), firma_adi: row.musteri, has_kunye_record: Boolean(kunye), customer_type: customerTypeMap.get(String(row.musteri_id)) });
       return {
         ...row,
         ...(kunye ?? null),

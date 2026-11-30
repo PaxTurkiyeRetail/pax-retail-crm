@@ -65,7 +65,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       musteri: enrichedCustomer,
       kunye: mappedKunye,
-      kunyeStatus: getKunyeStatus({ ...mappedKunye, ...(kunye ?? {}), firma_adi: musteri.musteri, has_kunye_record: Boolean(mappedKunye) })
+      kunyeStatus: getKunyeStatus({ ...mappedKunye, ...(kunye ?? {}), firma_adi: musteri.musteri, has_kunye_record: Boolean(mappedKunye), customer_type: musteri.customer_type })
     });
   } catch (e: any) {
     return NextResponse.json({ message: 'Yetkisiz' }, { status: e?.status || 401 });

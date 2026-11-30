@@ -246,7 +246,7 @@ export async function GET(request: Request) {
 
       const rawKunye = kunyeMap.get(row.musteri_id) ?? null;
       const kunye = mapKunyeDbToUi(rawKunye);
-      const status = getKunyeStatus({ ...kunye, ...(rawKunye ?? {}), firma_adi: row.musteri, has_kunye_record: Boolean(kunye) });
+      const status = getKunyeStatus({ ...kunye, ...(rawKunye ?? {}), firma_adi: row.musteri, has_kunye_record: Boolean(kunye), customer_type: rowWithPolicy.customer_type });
       return {
         ...rowWithPolicy,
         kasa_firmasi: kunye?.kasapos_firmasi ?? null,

@@ -507,7 +507,11 @@ export function presentKunyeStatus(value: unknown) {
   return normalized || 'Yok';
 }
 
-export function getKunyeStatus(kunye: KunyeStatusInput | null | undefined) {
+export function getKunyeStatus(kunye: (KunyeStatusInput & { customer_type?: string | null }) | null | undefined) {
+  // Business partners have no künye: never report them as missing.
+  if (String(kunye?.customer_type ?? '').trim() === 'business_partner') {
+    return { status: 'Kapsam Dışı', complete: true, missing: 0, missingFields: [] as string[], completionPct: null };
+  }
   const explicitHasRecord =
     typeof kunye?.has_kunye_record === 'boolean' ? kunye.has_kunye_record : undefined;
 

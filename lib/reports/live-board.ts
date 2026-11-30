@@ -1061,8 +1061,10 @@ export async function buildLiveBoard(options?: { today?: Date }): Promise<LiveBo
       const sector = text(row.sektor) && row.sektor !== '-' ? String(row.sektor).trim() : 'Sektör girilmemiş';
       sectorCounts.set(sector, (sectorCounts.get(sector) ?? 0) + 1);
     }
-    const kunyeLabel = row.kunye_status === 'dolu' ? 'Tamam' : num(row.kunye_required_filled) > 0 ? 'Eksik' : 'Yok';
-    kunyeCounts.set(kunyeLabel, (kunyeCounts.get(kunyeLabel) ?? 0) + 1);
+    if (row.customer_type !== 'business_partner') {
+      const kunyeLabel = row.kunye_status === 'dolu' ? 'Tamam' : num(row.kunye_required_filled) > 0 ? 'Eksik' : 'Yok';
+      kunyeCounts.set(kunyeLabel, (kunyeCounts.get(kunyeLabel) ?? 0) + 1);
+    }
     const owner = ownerOfCustomer(row);
     if (owner) {
       const list = customersByOwner.get(owner) ?? [];

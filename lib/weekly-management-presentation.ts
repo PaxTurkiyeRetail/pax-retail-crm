@@ -931,7 +931,7 @@ export async function buildWeeklyManagementPresentation(admin: any, options?: We
   let presentationCustomers: PresentationCustomer[] = normalPresentationCustomerRows.map((row) => {
     const rawKunye = kunyeMap.get(row.musteri_id) ?? null;
     const mapped = rawKunye ? mapKunyeDbToUi(rawKunye) : null;
-    const kunyeStatus = getKunyeStatus({ ...(mapped ?? {}), ...(rawKunye ?? {}), firma_adi: row.customer, has_kunye_record: Boolean(rawKunye) });
+    const kunyeStatus = getKunyeStatus({ ...(mapped ?? {}), ...(rawKunye ?? {}), firma_adi: row.customer, has_kunye_record: Boolean(rawKunye), customer_type: row.customer_type });
     const quoteSummary = quoteMap.get(row.musteri_id) ?? { count: 0, totalAmount: 0, quoteNumbers: [] };
     const quoteDeviceItems = Array.from((quoteDeviceMap.get(row.musteri_id) ?? new Map<string, number>()).entries())
       .map(([label, quantity]) => ({ label, quantity }))
@@ -987,7 +987,7 @@ export async function buildWeeklyManagementPresentation(admin: any, options?: We
   let customerDashboardSource: PresentationCustomer[] = normalizedCustomers.map((row) => {
     const rawKunye = kunyeMap.get(row.musteri_id) ?? null;
     const mapped = rawKunye ? mapKunyeDbToUi(rawKunye) : null;
-    const kunyeStatus = getKunyeStatus({ ...(mapped ?? {}), ...(rawKunye ?? {}), firma_adi: row.customer, has_kunye_record: Boolean(rawKunye) });
+    const kunyeStatus = getKunyeStatus({ ...(mapped ?? {}), ...(rawKunye ?? {}), firma_adi: row.customer, has_kunye_record: Boolean(rawKunye), customer_type: row.customer_type });
     const kasaposFirmasi = pickDistributionLabel(
       mapped?.kasapos_firmasi,
       rawKunye?.kasapos_firmasi,
