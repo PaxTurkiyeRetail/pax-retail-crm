@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { saleGmuFromQuote } from '@/lib/quotes/gmu';
 import { revalidatePath } from 'next/cache';
 import { assertOwnedResourceAccess, requireCrmAccessOrThrow } from '@/lib/authz';
 import { tryRecordAuditEvent } from '@/lib/audit';
@@ -143,6 +144,7 @@ ${closeNoteBlock}` : closeNoteBlock;
           created_by: String(me.full_name ?? me.email ?? '').trim() || null,
           created_by_user_id: me.id,
           updated_by: String(me.full_name ?? me.email ?? '').trim() || null,
+          ...saleGmuFromQuote(detail as Record<string, unknown>),
         }, { onConflict: 'quote_id' })
         .select('id')
         .maybeSingle();

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import ActivitySelect from '@/components/activities/ActivitySelect';
 import { priceLine, sumLineTotals, type SaleType } from '@/lib/quotes/line-pricing';
 import { coerceSaleTypeForProduct, productAllowsSaleType, productUsageSuffix } from '@/lib/quotes/catalog';
+import QuoteGmuFields, { emptyGmu, gmuPayload, type GmuDraft } from '@/components/quotes/QuoteGmuFields';
 
 type Product = {
   id: string; code: string; name: string; category: string;
@@ -46,6 +47,7 @@ export default function QuoteBuilder({ showHero = false }: Props) {
   const [probability, setProbability] = useState(60);
   const [note, setNote] = useState('');
   const [items, setItems] = useState<QuoteItem[]>([emptyLine()]);
+  const [gmu, setGmu] = useState<GmuDraft>(emptyGmu());
   const [saving, setSaving] = useState<'draft' | 'sent' | null>(null);
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(false);
@@ -120,6 +122,7 @@ export default function QuoteBuilder({ showHero = false }: Props) {
           customer_id: customerId,
           opportunity_title: opportunityTitle,
           probability, note, save_mode: saveMode,
+          ...gmuPayload(gmu),
           items: items.map(i => ({
             product_id: i.product_id, quantity: Number(i.quantity), sale_type: i.sale_type,
             // Kira katalog tarifesinden (sunucu aynı modülle çözer ve satıra kopyalar); UI'da kira girişi yok (Sinan, 08.09).
@@ -283,6 +286,8 @@ export default function QuoteBuilder({ showHero = false }: Props) {
       </div>
 
       {/* Özet */}
+      <QuoteGmuFields value={gmu} onChange={setGmu} devices={totals.total_devices} />
+
       <div className="pax-card" style={{ display: 'grid', gap: 12 }}>
         <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>💰 Ticari Özet</h3>
         <div style={{ display: 'grid', gap: 10 }}>

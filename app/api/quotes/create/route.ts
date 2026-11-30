@@ -3,6 +3,7 @@ import { requirePermissionOrThrow, userHasPermission } from '@/lib/authz';
 import { createPgAdminClient } from '@/lib/pg/admin';
 import { addDaysToIsoDate, buildQuoteSummaryText, ensureCustomerExistsOrThrow, getQuoteCatalog, getTurkeyTodayIso, isMissingRelationError, resolveQuoteLines, type QuoteLineInput } from '@/lib/quotes/service';
 import { createQuoteTransaction } from '@/lib/quotes/write-service';
+import { parseQuoteGmu, saveQuoteGmu } from '@/lib/quotes/gmu';
 import { assertActiveParameterValue } from '@/lib/system-parameters';
 
 export const dynamic = 'force-dynamic';
@@ -31,6 +32,8 @@ export async function POST(request: Request) {
     if (!customerId) return NextResponse.json({ message: 'Müşteri seçimi zorunlu.' }, { status: 400 });
     await assertActiveParameterValue('quote_probability', String(probability));
     if (!items.length) return NextResponse.json({ message: 'En az bir teklif satırı girilmeli.' }, { status: 400 });
+    const gmu = parseQuoteGmu(body as Record<string, unknown>);
+    if ('error' in gmu) return NextResponse.json({ message: gmu.error }, { status: 400 });
 
     const admin = createPgAdminClient();
     await ensureCustomerExistsOrThrow({ admin, customerId });
@@ -60,6 +63,7 @@ export async function POST(request: Request) {
       items: resolved.items,
       summaryText: buildQuoteSummaryText(resolved.items.map((item) => ({ product_name: item.product_name, quantity: item.quantity }))),
     });
+    if (gmu.gmu_unit_price != null) await saveQuoteGmu(String(quote.id), gmu);
 
     return NextResponse.json({ ok: true, id: quote.id, quote_no: quote.quote_no, status: quote.status, activity_id: quote.activity_id });
   } catch (e: any) {

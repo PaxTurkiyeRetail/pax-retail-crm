@@ -5,6 +5,7 @@ import { createPgAdminClient } from '@/lib/pg/admin';
 import { buildQuoteActivityNote, buildQuoteSummaryText, getQuoteCatalog, getQuoteDetailById, isMissingRelationError, normalizeDateOnly, resolveQuoteLines, type QuoteLineInput } from '@/lib/quotes/service';
 import { tryRecordAuditEvent } from '@/lib/audit';
 import { updateQuoteTransaction } from '@/lib/quotes/write-service';
+import { parseQuoteGmu, saveQuoteGmu } from '@/lib/quotes/gmu';
 import { assertActiveParameterValue } from '@/lib/system-parameters';
 
 export const dynamic = 'force-dynamic';
@@ -31,6 +32,9 @@ export async function POST(request: Request) {
     if (!quoteId) return NextResponse.json({ message: 'quote_id gerekli' }, { status: 400 });
     await assertActiveParameterValue('quote_probability', String(probability));
     if (!items.length) return NextResponse.json({ message: 'En az bir teklif satırı girilmeli.' }, { status: 400 });
+    // GMU only touched when the client sends the field (older clients keep the stored value).
+    const gmu = 'gmu_unit_price' in body ? parseQuoteGmu(body as Record<string, unknown>) : null;
+    if (gmu && 'error' in gmu) return NextResponse.json({ message: gmu.error }, { status: 400 });
 
     const admin = createPgAdminClient();
     const existing = await getQuoteDetailById(admin, quoteId);
@@ -59,6 +63,7 @@ export async function POST(request: Request) {
         validUntil: normalizeDateOnly(quote.valid_until, null),
       }),
     });
+    if (gmu) await saveQuoteGmu(quoteId, gmu);
     await tryRecordAuditEvent({ actorId: me.id, actorEmail: me.email, action: 'quote.updated', resourceType: 'quote', resourceId: quoteId, before: existing });
 
     revalidatePath('/crm/quotes');

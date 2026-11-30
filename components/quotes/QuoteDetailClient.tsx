@@ -5,6 +5,7 @@ import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
+import QuoteGmuFields, { emptyGmu, gmuFromQuote, gmuPayload, type GmuDraft } from '@/components/quotes/QuoteGmuFields';
 import { priceLine, rentalMonths, rentalPeriodLabel, sumLineTotals, type SaleType } from '@/lib/quotes/line-pricing';
 import { formatDate } from '@/lib/utils';
 import { coerceSaleTypeForProduct, productAllowsSaleType, productUsageSuffix } from '@/lib/quotes/catalog';
@@ -124,6 +125,7 @@ export default function QuoteDetailClient({ quoteId }: { quoteId: string }) {
   const [editTitle, setEditTitle] = useState('');
   const [editProbability, setEditProbability] = useState(60);
   const [editNote, setEditNote] = useState('');
+  const [editGmu, setEditGmu] = useState<GmuDraft>(emptyGmu());
   const [editItems, setEditItems] = useState<EditItem[]>([]);
   const router = useRouter();
 
@@ -160,6 +162,7 @@ export default function QuoteDetailClient({ quoteId }: { quoteId: string }) {
     setEditTitle(quote.opportunity_title ?? '');
     setEditProbability(Number(quote.probability ?? 60));
     setEditNote(quote.note ?? '');
+    setEditGmu(gmuFromQuote(quote as any));
     setEditItems(
       (quote.items ?? []).map((item) => ({
         uid: item.id || randomId(),
@@ -255,6 +258,7 @@ export default function QuoteDetailClient({ quoteId }: { quoteId: string }) {
         quote_id: quoteId,
         opportunity_title: editTitle,
         probability: editProbability,
+        ...gmuPayload(editGmu),
         note: editNote,
         items: editItems.map((item) => ({
           product_id: item.product_id, quantity: Number(item.quantity), sale_type: item.sale_type,
@@ -425,6 +429,8 @@ export default function QuoteDetailClient({ quoteId }: { quoteId: string }) {
               <input value={editNote} onChange={(event) => setEditNote(event.target.value)} style={{ ...inputStyle, width: '100%' }} />
             </div>
 
+            <QuoteGmuFields value={editGmu} onChange={setEditGmu} devices={Number(quote.total_device_count ?? 0)} />
+
             <div style={{ display: 'grid', gap: 12 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <strong>Teklif Satırları</strong>
@@ -493,6 +499,9 @@ export default function QuoteDetailClient({ quoteId }: { quoteId: string }) {
 
       <section style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))' }}>
         <div style={{ ...surfaceCard, boxShadow: 'inset 3px 0 0 #4f46e5, var(--shadow)' }}><div style={miniTitle}>Toplam Tutar</div><div style={bigValue}>{quote.formatted_total_amount}</div><div style={kpiHint}>Donanım {quote.formatted_hardware_amount} · Aylık {quote.formatted_monthly_amount}</div></div>
+        {(quote as any).gmu_unit_price != null ? (
+          <div style={{ ...surfaceCard, boxShadow: 'inset 3px 0 0 #f59e0b, var(--shadow)' }}><div style={miniTitle}>GMU (VUK507)</div><div style={bigValue}>{(Number((quote as any).gmu_unit_price) * Number(quote.total_device_count ?? 0)).toLocaleString('tr-TR')} {(quote as any).gmu_currency}/yıl</div><div style={kpiHint}>Cihaz başı {Number((quote as any).gmu_unit_price).toLocaleString('tr-TR')} {(quote as any).gmu_currency} · {(quote as any).gmu_term_years ?? 1} yıl</div></div>
+        ) : null}
         <div style={{ ...surfaceCard, boxShadow: 'inset 3px 0 0 #0ea5e9, var(--shadow)' }}><div style={miniTitle}>Toplam Cihaz</div><div style={bigValue}>{quote.total_device_count}</div><div style={kpiHint}>Aylık hizmet kalemleri hariç</div></div>
         <div style={{ ...surfaceCard, boxShadow: 'inset 3px 0 0 #10b981, var(--shadow)' }}>
           <div style={miniTitle}>Kazanma Olasılığı</div>
