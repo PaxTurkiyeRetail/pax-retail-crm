@@ -4,7 +4,9 @@
 // ve kazanılınca satışa kopyalanır.
 export type GmuDraft = { enabled: boolean; price: string; currency: string; years: string };
 
-export const emptyGmu = (): GmuDraft => ({ enabled: false, price: '', currency: 'USD', years: '1' });
+export const emptyGmu = (): GmuDraft => ({ enabled: false, price: '', currency: 'TRY', years: '1' });
+
+const fmt = (n: number) => n.toLocaleString('tr-TR', { maximumFractionDigits: 2 });
 
 export function gmuFromQuote(q: { gmu_unit_price?: unknown; gmu_currency?: unknown; gmu_term_years?: unknown } | null | undefined): GmuDraft {
   if (!q || q.gmu_unit_price == null) return emptyGmu();
@@ -49,7 +51,7 @@ export default function QuoteGmuFields({ value, onChange, devices }: { value: Gm
       </div>
       <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
         <label style={{ display: 'grid', gap: 6 }}>
-          <span className="pax-label">Yıllık ücret (cihaz başı)</span>
+          <span className="pax-label">1 cihaz için yıllık ücret</span>
           <input inputMode="decimal" value={value.price} onChange={(e) => onChange({ ...value, price: e.target.value })} className="pax-input" placeholder="Örn. 25" style={{ minHeight: 44 }} />
         </label>
         <label style={{ display: 'grid', gap: 6 }}>
@@ -65,10 +67,21 @@ export default function QuoteGmuFields({ value, onChange, devices }: { value: Gm
           </select>
         </label>
       </div>
-      <div style={{ fontSize: 13, color: 'var(--text-3)' }}>
-        {devices} cihaz × {unit.toLocaleString('tr-TR')} {value.currency} = <b>{yearly.toLocaleString('tr-TR')} {value.currency}/yıl</b>
-        {years > 1 ? ` · ${years} yıl toplam ${(yearly * years).toLocaleString('tr-TR')} ${value.currency}` : ''}
-        {' · '}Teklif kazanılınca satışa VUK507 olarak geçer; başlangıç fatura başlangıcıdır.
+      <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 'var(--radius-sm)', padding: 12 }}>
+        {[
+          ['GMU uygulanacak cihaz', `${devices} adet`],
+          ['Cihaz başı / yıl', `${fmt(unit)} ${value.currency}`],
+          ['Yıllık toplam', `${fmt(yearly)} ${value.currency}`],
+          [`Sözleşme toplamı (${years} yıl)`, `${fmt(yearly * years)} ${value.currency}`],
+        ].map(([label, val]) => (
+          <div key={label}>
+            <div style={{ fontSize: 12, color: 'var(--text-3)' }}>{label}</div>
+            <div style={{ fontSize: 16, fontWeight: 700 }}>{val}</div>
+          </div>
+        ))}
+      </div>
+      <div style={{ fontSize: 12, color: 'var(--text-3)' }}>
+        Cihaz adedi teklif satırlarındaki toplam cihazdan gelir. Teklif kazanılınca satışa VUK507 olarak geçer; GMU fatura başlangıcından itibaren yıllık faturalanır.
       </div>
     </div>
   );

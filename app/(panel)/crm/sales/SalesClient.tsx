@@ -79,7 +79,7 @@ type SaleRow = {
 // Sözleşme süresiz: fatura başlangıcından bitiş tarihine (Sözleşmeyi Bitir) kadar her ay devam eder.
 // VUK507 (058): yıllık GMU ücreti firmaya göre değişir, cihaz başı satışta girilir.
 type ContractForm = { billing: string; no: string; ended: string; posKind: '' | 'eft_pos' | 'vuk507'; gmuPrice: string; gmuCurrency: string; gmuStart: string; gmuYears: string };
-const emptyContract = (): ContractForm => ({ billing: '', no: '', ended: '', posKind: '', gmuPrice: '', gmuCurrency: 'USD', gmuStart: '', gmuYears: '1' });
+const emptyContract = (): ContractForm => ({ billing: '', no: '', ended: '', posKind: '', gmuPrice: '', gmuCurrency: 'TRY', gmuStart: '', gmuYears: '1' });
 const contractPayload = (form: ContractForm) => {
   // GMU eklendiyse satış VUK507; eklenmediyse işaretsiz kalır (geçmiş satışlar ayrıştırılmaz).
   const gmu = form.posKind === 'vuk507' && form.gmuPrice.trim() !== '' ? Number(form.gmuPrice.replace(',', '.')) : null;
