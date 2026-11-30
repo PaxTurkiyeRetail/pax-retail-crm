@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { saleGmuFromQuote } from '@/lib/quotes/gmu';
+import { parseContractFields } from '@/lib/sales/contract';
+import { db } from '@/lib/db';
 import { revalidatePath } from 'next/cache';
 import { assertOwnedResourceAccess, requireCrmAccessOrThrow } from '@/lib/authz';
 import { tryRecordAuditEvent } from '@/lib/audit';
@@ -20,6 +22,7 @@ type Body = {
   loss_reason_key?: string | null;
   /** Kazanıldı: müşteriyi Sipariş fazına (15) taşı. Satıcı onay kutusuyla seçer. */
   move_to_order_phase?: boolean;
+  contract?: Record<string, unknown>;
 };
 
 /** Sipariş fazı — Canlı Ekran'daki huninin "Sipariş" adımı da bu fazdan besleniyor. */
@@ -35,6 +38,18 @@ export async function POST(request: Request) {
     const closeNote = String(body.close_note ?? '').trim();
     const lossReasonKey = String(body.loss_reason_key ?? '').trim();
     const moveToOrderPhase = body.move_to_order_phase !== false;
+    // Satışa dönüşte sözleşme/fatura alanları (satış ekranıyla aynı kurallar). Boş olanlar satışta sonradan girilir.
+    const contractIn = (body.contract && typeof body.contract === 'object' ? body.contract : {}) as Record<string, unknown>;
+    const contract = parseContractFields({
+      billing_start_date: contractIn.billing_start_date ?? '',
+      contract_no: contractIn.contract_no ?? '',
+      contract_months: contractIn.contract_months ?? '',
+    });
+    if ('error' in contract) return NextResponse.json({ message: contract.error }, { status: 400 });
+    const gmuStartRaw = String(contractIn.gmu_start_date ?? '').trim();
+    if (gmuStartRaw && !/^\d{4}-\d{2}-\d{2}$/.test(gmuStartRaw)) return NextResponse.json({ message: 'GMU fatura başlangıcı geçersiz.' }, { status: 400 });
+    const saleDateRaw = String(contractIn.sale_date ?? '').trim();
+    if (saleDateRaw && !/^\d{4}-\d{2}-\d{2}$/.test(saleDateRaw)) return NextResponse.json({ message: 'Satış tarihi geçersiz.' }, { status: 400 });
     if (!quoteId) return NextResponse.json({ message: 'quote_id gerekli' }, { status: 400 });
     if (!['draft', 'sent', 'closed'].includes(status)) return NextResponse.json({ message: 'Geçersiz durum.' }, { status: 400 });
     const isLosing = status === 'closed' && ['lost', 'expired', 'no_interest'].includes(String(closedReason ?? ''));
@@ -129,7 +144,7 @@ ${closeNoteBlock}` : closeNoteBlock;
           owner_name: String((detail as any).owner_name ?? me.full_name ?? me.email ?? '').trim() || 'Bilinmiyor',
           owner_email: (detail as any).owner_email ?? null,
           owner_user_id: (detail as any).owner_user_id ?? null,
-          sale_date: today,
+          sale_date: saleDateRaw || today,
           device_count: Number((detail as any).total_device_count ?? 0) || 0,
           amount: Number((detail as any).total_amount ?? 0) || 0,
           hardware_amount: Math.round(nonRentalAmount * 100) / 100,
@@ -150,6 +165,18 @@ ${closeNoteBlock}` : closeNoteBlock;
         .maybeSingle();
       if (saleError) return NextResponse.json({ message: `Satış kaydı oluşturulamadı: ${saleError.message}` }, { status: 400 });
       saleId = String((sale as any)?.id ?? '') || null;
+      // Girilen alanlar yazılır; boş gelenler satıştaki mevcut değeri ezmez.
+      if (saleId) {
+        await db.query(
+          `update public.crm_sales set
+             billing_start_date = coalesce($2::date, billing_start_date),
+             contract_no = coalesce($3, contract_no),
+             contract_months = coalesce($4::int, contract_months),
+             gmu_start_date = case when pos_kind = 'vuk507' then coalesce($5::date, gmu_start_date) else gmu_start_date end
+           where id = $1`,
+          [saleId, contract.value.billing_start_date, contract.value.contract_no, contract.value.contract_months, gmuStartRaw || null],
+        );
+      }
       // Fatura satırları (migration 030): teklifin kalemleri satışa KOPYALANIR. Canlı Ekran'daki
       // model bazlı cihaz kırılımı ve satış detayı buradan okunur (Çağdaş Bey, 11.09).
       // Kalem yazımı satışın kendisini bozmamalı: hata olursa satış kaydı yine de durur.

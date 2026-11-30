@@ -108,6 +108,7 @@ export default function QuoteDetailClient({ quoteId }: { quoteId: string }) {
   const [lossReasons, setLossReasons] = useState<Array<{ key: string; label: string }>>([]);
   const [closeNote, setCloseNote] = useState('');
   const [movePhase, setMovePhase] = useState(true);
+  const [wonContract, setWonContract] = useState({ sale_date: '', billing_start_date: '', contract_no: '', contract_months: '', gmu_start_date: '' });
   const [saleInfo, setSaleInfo] = useState<{ saleId: string | null; phaseMoved: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [editMode, setEditMode] = useState(false);
@@ -226,6 +227,7 @@ export default function QuoteDetailClient({ quoteId }: { quoteId: string }) {
         loss_reason_key: options?.lossReasonKey ?? null,
         close_note: options?.note ?? null,
         move_to_order_phase: options?.movePhase ?? false,
+        contract: options?.closedReason === 'won' ? wonContract : undefined,
       }),
     });
     const json = await res.json().catch(() => ({}));
@@ -346,6 +348,35 @@ export default function QuoteDetailClient({ quoteId }: { quoteId: string }) {
                 </small>
               </span>
             </label>
+            <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', marginBottom: 12 }}>
+              <label style={{ display: 'grid', gap: 6 }}>
+                <span style={{ fontWeight: 800, fontSize: 13, color: 'var(--text-2)' }}>Satış tarihi</span>
+                <input type="date" value={wonContract.sale_date} onChange={(e) => setWonContract({ ...wonContract, sale_date: e.target.value })} style={inputStyle} />
+                <small style={{ color: 'var(--text-3)' }}>Boşsa bugün.</small>
+              </label>
+              <label style={{ display: 'grid', gap: 6 }}>
+                <span style={{ fontWeight: 800, fontSize: 13, color: 'var(--text-2)' }}>Fatura başlangıcı</span>
+                <input type="date" value={wonContract.billing_start_date} onChange={(e) => setWonContract({ ...wonContract, billing_start_date: e.target.value })} style={inputStyle} />
+              </label>
+              <label style={{ display: 'grid', gap: 6 }}>
+                <span style={{ fontWeight: 800, fontSize: 13, color: 'var(--text-2)' }}>Sözleşme no</span>
+                <input value={wonContract.contract_no} onChange={(e) => setWonContract({ ...wonContract, contract_no: e.target.value })} style={inputStyle} />
+              </label>
+              <label style={{ display: 'grid', gap: 6 }}>
+                <span style={{ fontWeight: 800, fontSize: 13, color: 'var(--text-2)' }}>Sözleşme süresi (ay)</span>
+                <input inputMode="numeric" value={wonContract.contract_months} onChange={(e) => setWonContract({ ...wonContract, contract_months: e.target.value.replace(/\D/g, '') })} style={inputStyle} placeholder="Örn. 12" />
+              </label>
+              {(quote as any).gmu_unit_price != null ? (
+                <label style={{ display: 'grid', gap: 6 }}>
+                  <span style={{ fontWeight: 800, fontSize: 13, color: 'var(--text-2)' }}>GMU fatura başlangıcı</span>
+                  <input type="date" value={wonContract.gmu_start_date} onChange={(e) => setWonContract({ ...wonContract, gmu_start_date: e.target.value })} style={inputStyle} />
+                  <small style={{ color: 'var(--text-3)' }}>Boşsa fatura başlangıcı kullanılır.</small>
+                </label>
+              ) : null}
+            </div>
+            {!wonContract.billing_start_date ? (
+              <div style={{ fontSize: 12, color: '#b45309', marginBottom: 12 }}>Fatura başlangıcı boş bırakılırsa satışta sonradan girilmeli; faturalama ve GMU yenileme raporu buna bağlı.</div>
+            ) : null}
             <label style={{ display: 'grid', gap: 6, marginBottom: 12 }}>
               <span style={{ fontWeight: 800, fontSize: 13, color: 'var(--text-2)' }}>Not (opsiyonel)</span>
               <textarea value={closeNote} onChange={(e) => setCloseNote(e.target.value)} rows={3} style={{ ...inputStyle, minHeight: 76, padding: 10 }} placeholder="Sipariş / sözleşme bilgisi, teslim planı…" />
