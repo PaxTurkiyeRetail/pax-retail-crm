@@ -48,6 +48,12 @@ export async function POST(request: Request) {
     if ('error' in contract) return NextResponse.json({ message: contract.error }, { status: 400 });
     const gmuStartRaw = String(contractIn.gmu_start_date ?? '').trim();
     if (gmuStartRaw && !/^\d{4}-\d{2}-\d{2}$/.test(gmuStartRaw)) return NextResponse.json({ message: 'GMU fatura başlangıcı geçersiz.' }, { status: 400 });
+    const salesChannel = String(contractIn.sales_channel ?? '').trim().slice(0, 80) || null;
+    // "1.250,50" (tr) and "1250.50" both accepted.
+    const agreedIn = String(contractIn.agreed_amount ?? '').trim();
+    const agreedRaw = agreedIn.includes(',') ? agreedIn.replace(/\./g, '').replace(',', '.') : agreedIn;
+    const agreedAmount = agreedRaw ? Number(agreedRaw) : null;
+    if (agreedAmount != null && (!Number.isFinite(agreedAmount) || agreedAmount < 0)) return NextResponse.json({ message: 'Anlaşılan tutar geçersiz.' }, { status: 400 });
     const saleDateRaw = String(contractIn.sale_date ?? '').trim();
     if (saleDateRaw && !/^\d{4}-\d{2}-\d{2}$/.test(saleDateRaw)) return NextResponse.json({ message: 'Satış tarihi geçersiz.' }, { status: 400 });
     if (!quoteId) return NextResponse.json({ message: 'quote_id gerekli' }, { status: 400 });
@@ -172,9 +178,12 @@ ${closeNoteBlock}` : closeNoteBlock;
              billing_start_date = coalesce($2::date, billing_start_date),
              contract_no = coalesce($3, contract_no),
              contract_months = coalesce($4::int, contract_months),
-             gmu_start_date = case when pos_kind = 'vuk507' then coalesce($5::date, gmu_start_date) else gmu_start_date end
+             gmu_start_date = case when pos_kind = 'vuk507' then coalesce($5::date, gmu_start_date) else gmu_start_date end,
+             sales_channel = coalesce($6, sales_channel),
+             amount = coalesce($7::numeric, amount),
+             price_source = case when $7::numeric is not null then 'manual' else price_source end
            where id = $1`,
-          [saleId, contract.value.billing_start_date, contract.value.contract_no, contract.value.contract_months, gmuStartRaw || null],
+          [saleId, contract.value.billing_start_date, contract.value.contract_no, contract.value.contract_months, gmuStartRaw || null, salesChannel, agreedAmount],
         );
       }
       // Fatura satırları (migration 030): teklifin kalemleri satışa KOPYALANIR. Canlı Ekran'daki

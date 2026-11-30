@@ -108,7 +108,8 @@ export default function QuoteDetailClient({ quoteId }: { quoteId: string }) {
   const [lossReasons, setLossReasons] = useState<Array<{ key: string; label: string }>>([]);
   const [closeNote, setCloseNote] = useState('');
   const [movePhase, setMovePhase] = useState(true);
-  const [wonContract, setWonContract] = useState({ sale_date: '', billing_start_date: '', contract_no: '', contract_months: '', gmu_start_date: '' });
+  const [salesChannels, setSalesChannels] = useState<Array<{ value: string; label: string }>>([]);
+  const [wonContract, setWonContract] = useState({ sales_channel: '', agreed_amount: '', sale_date: '', billing_start_date: '', contract_no: '', contract_months: '', gmu_start_date: '' });
   const [saleInfo, setSaleInfo] = useState<{ saleId: string | null; phaseMoved: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [editMode, setEditMode] = useState(false);
@@ -152,6 +153,7 @@ export default function QuoteDetailClient({ quoteId }: { quoteId: string }) {
       setProbabilities(json.probabilities ?? [10, 30, 60, 90]);
       setCanOverridePrice(Boolean(json.canOverridePrice));
       setLossReasons((json.lossReasons ?? []) as Array<{ key: string; label: string }>);
+      setSalesChannels((json.salesChannels ?? []) as Array<{ value: string; label: string }>);
     }
   };
 
@@ -349,6 +351,18 @@ export default function QuoteDetailClient({ quoteId }: { quoteId: string }) {
               </span>
             </label>
             <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', marginBottom: 12 }}>
+              <label style={{ display: 'grid', gap: 6 }}>
+                <span style={{ fontWeight: 800, fontSize: 13, color: 'var(--text-2)' }}>Satış kanalı</span>
+                <select value={wonContract.sales_channel} onChange={(e) => setWonContract({ ...wonContract, sales_channel: e.target.value })} style={inputStyle}>
+                  <option value="">Seç…</option>
+                  {salesChannels.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                </select>
+              </label>
+              <label style={{ display: 'grid', gap: 6 }}>
+                <span style={{ fontWeight: 800, fontSize: 13, color: 'var(--text-2)' }}>Anlaşılan tutar (USD)</span>
+                <input inputMode="decimal" value={wonContract.agreed_amount} onChange={(e) => setWonContract({ ...wonContract, agreed_amount: e.target.value })} style={inputStyle} placeholder={Number(quote.total_amount ?? 0).toLocaleString('tr-TR')} />
+                <small style={{ color: 'var(--text-3)' }}>Boşsa teklif toplamı.</small>
+              </label>
               <label style={{ display: 'grid', gap: 6 }}>
                 <span style={{ fontWeight: 800, fontSize: 13, color: 'var(--text-2)' }}>Satış tarihi</span>
                 <input type="date" value={wonContract.sale_date} onChange={(e) => setWonContract({ ...wonContract, sale_date: e.target.value })} style={inputStyle} />
