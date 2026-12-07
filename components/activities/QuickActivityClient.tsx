@@ -360,7 +360,11 @@ export default function QuickActivityClient() {
     };
   }, [editId]);
 
-  const technicalMissingPhase = isTechnicalActivity && !phaseOptionalTechnicalCustomer && !fazNo;
+  // Super admin may open a customer's first phase with a technical activity; others still need account's phase.
+  const customerHasPhase = (selectedCustomer?.son_kalinan_faz_no ?? selectedCustomer?.aktif_faz_no ?? null) != null;
+  const adminPicksPhase = isTechnicalActivity && !phaseOptionalTechnicalCustomer && !customerHasPhase && me?.role === 'super_admin';
+  const technicalLocked = isTechnicalActivity && !adminPicksPhase;
+  const technicalMissingPhase = isTechnicalActivity && !phaseOptionalTechnicalCustomer && !fazNo && !adminPicksPhase;
   const missingPartnerRelationship = isPartnerActivityType && !selectedCustomer?.has_integration_process && !(Boolean(editId) && originalActivityContext === 'business_partner');
 
   useEffect(() => {
@@ -565,23 +569,23 @@ export default function QuickActivityClient() {
           )}
 
           <div>
-            <label className="pax-label" style={{ display: 'block', marginBottom: 8 }}>Faz {phaseOptionalCustomer ? '' : '*'} {isTechnicalActivity && !phaseOptionalCustomer ? '(otomatik / değiştirilemez)' : ''}</label>
-            <ActivitySelect value={fazNo || ''} label="Faz" onValueChange={(value) => setFazNo(value ? Number(value) : null)} className="pax-input" required={!phaseOptionalCustomer} disabled={isTechnicalActivity || phaseOptionalCustomer} style={{ width: '100%', minHeight: 48, fontSize: 16, opacity: (isTechnicalActivity || phaseOptionalCustomer) ? 0.75 : 1 }}>
+            <label className="pax-label" style={{ display: 'block', marginBottom: 8 }}>Faz {phaseOptionalCustomer ? '' : '*'} {technicalLocked && !phaseOptionalCustomer ? '(otomatik / değiştirilemez)' : ''}</label>
+            <ActivitySelect value={fazNo || ''} label="Faz" onValueChange={(value) => setFazNo(value ? Number(value) : null)} className="pax-input" required={!phaseOptionalCustomer} disabled={technicalLocked || phaseOptionalCustomer} style={{ width: '100%', minHeight: 48, fontSize: 16, opacity: (technicalLocked || phaseOptionalCustomer) ? 0.75 : 1 }}>
               <option value="">Faz seçin...</option>
               {phaseOptions.map(f => <option key={f.faz_no} value={f.faz_no}>{f.faz_no} - {f.asama_adi}</option>)}
             </ActivitySelect>
           </div>
 
           <div>
-            <label className="pax-label" style={{ display: 'block', marginBottom: 8 }}>Faz Durum {phaseOptionalCustomer ? '' : '*'} {isTechnicalActivity && !phaseOptionalCustomer ? '(otomatik / değiştirilemez)' : ''}</label>
-            <ActivitySelect value={fazDurum} label="Faz Durum" onValueChange={(value) => setFazDurum(value as PhaseStatus)} className="pax-input" required={!phaseOptionalCustomer} disabled={isTechnicalActivity || phaseOptionalCustomer} style={{ width: '100%', minHeight: 48, fontSize: 16, opacity: (isTechnicalActivity || phaseOptionalCustomer) ? 0.75 : 1 }}>
+            <label className="pax-label" style={{ display: 'block', marginBottom: 8 }}>Faz Durum {phaseOptionalCustomer ? '' : '*'} {technicalLocked && !phaseOptionalCustomer ? '(otomatik / değiştirilemez)' : ''}</label>
+            <ActivitySelect value={fazDurum} label="Faz Durum" onValueChange={(value) => setFazDurum(value as PhaseStatus)} className="pax-input" required={!phaseOptionalCustomer} disabled={technicalLocked || phaseOptionalCustomer} style={{ width: '100%', minHeight: 48, fontSize: 16, opacity: (technicalLocked || phaseOptionalCustomer) ? 0.75 : 1 }}>
               {FAZ_DURUMLARI.map(durum => <option key={durum} value={durum}>{durum}</option>)}
             </ActivitySelect>
           </div>
 
           <div>
-            <label className="pax-label" style={{ display: 'block', marginBottom: 8 }}>Bekleyen Taraf {phaseOptionalCustomer ? '' : '*'} {isTechnicalActivity && !phaseOptionalCustomer ? '(otomatik / değiştirilemez)' : ''}</label>
-            <ActivitySelect value={bekleyenTaraf} label="Bekleyen Taraf" onValueChange={(value) => setBekleyenTaraf(value as WaitingSide)} className="pax-input" required={!phaseOptionalCustomer} disabled={isTechnicalActivity || phaseOptionalCustomer} style={{ width: '100%', minHeight: 48, fontSize: 16, opacity: (isTechnicalActivity || phaseOptionalCustomer) ? 0.75 : 1 }}>
+            <label className="pax-label" style={{ display: 'block', marginBottom: 8 }}>Bekleyen Taraf {phaseOptionalCustomer ? '' : '*'} {technicalLocked && !phaseOptionalCustomer ? '(otomatik / değiştirilemez)' : ''}</label>
+            <ActivitySelect value={bekleyenTaraf} label="Bekleyen Taraf" onValueChange={(value) => setBekleyenTaraf(value as WaitingSide)} className="pax-input" required={!phaseOptionalCustomer} disabled={technicalLocked || phaseOptionalCustomer} style={{ width: '100%', minHeight: 48, fontSize: 16, opacity: (technicalLocked || phaseOptionalCustomer) ? 0.75 : 1 }}>
               <option value="">Seçin...</option>
               {waitingSideOptions.map(taraf => <option key={taraf} value={taraf}>{taraf}</option>)}
             </ActivitySelect>

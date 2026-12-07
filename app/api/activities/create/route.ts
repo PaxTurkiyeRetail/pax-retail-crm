@@ -251,13 +251,19 @@ export async function POST(req: Request) {
 
   if (!isTechnicalActivity && !phaseOptionalCustomer && requestedFazNo == null) return NextResponse.json({ message: 'faz_no gerekli' }, { status: 400 });
 
-  if (isTechnicalActivity && !phaseOptionalCustomer && !technicalSnapshot?.faz_no) {
+  // Super admin may enter the first (technical) activity of a customer with no phase yet:
+  // phase/status/waiting side then come from the form like a normal activity. Others keep the rule.
+  const adminFirstPhase = isTechnicalActivity && !phaseOptionalCustomer && !technicalSnapshot?.faz_no && me.role === 'super_admin';
+  const technicalPhase = isTechnicalActivity && !adminFirstPhase;
+  if (adminFirstPhase && requestedFazNo == null) return NextResponse.json({ message: 'faz_no gerekli' }, { status: 400 });
+
+  if (technicalPhase && !phaseOptionalCustomer && !technicalSnapshot?.faz_no) {
     return NextResponse.json({ message: TECHNICAL_PHASE_REQUIRED_MESSAGE }, { status: 400 });
   }
 
   const faz_no = phaseOptionalCustomer
     ? null
-    : (isTechnicalActivity
+    : (technicalPhase
       ? (technicalSnapshot?.faz_no != null ? Number(technicalSnapshot.faz_no) : null)
       : Number(requestedFazNo));
 
@@ -285,11 +291,11 @@ export async function POST(req: Request) {
 
   const iteration_no = Number((latestPhaseEvent as any)?.iteration_no ?? 1) || 1;
   const currentPipelineStatus = currentPipeline?.status ?? currentPipeline?.durum;
-  const canonicalDurum = isTechnicalActivity
+  const canonicalDurum = technicalPhase
     ? (normalizeDurum(technicalSnapshot?.durum as ActivityDurum) ?? normalizeDurum(currentPipelineStatus as ActivityDurum) ?? 'Devam Ediyor')
     : (normalizeDurum(faz_durum ?? currentPipelineStatus ?? 'Devam Ediyor') ?? 'Devam Ediyor');
   const fazOwner = String((isTechnicalActivity ? technicalSnapshot?.owner : null) ?? currentFaz?.owner ?? currentPipeline?.owner ?? customer.sorumlu ?? '').trim() || null;
-  const resolvedBekleyenTarafRaw = isTechnicalActivity
+  const resolvedBekleyenTarafRaw = technicalPhase
     ? (technicalSnapshot?.partner_owner ?? latestPartnerFromSamePhase?.partner_owner ?? latestPartnerFromCustomer?.partner_owner ?? currentPipeline?.partner_owner ?? (phaseOptionalCustomer ? customer.sorumlu : null))
     : (explicitBekleyenTaraf ?? currentPipeline?.partner_owner ?? latestPartnerFromSamePhase?.partner_owner ?? latestPartnerFromCustomer?.partner_owner ?? (phaseOptionalCustomer ? customer.sorumlu : null));
   const resolvedBekleyenTaraf = resolvedBekleyenTarafRaw ? String(resolvedBekleyenTarafRaw).trim() : null;
