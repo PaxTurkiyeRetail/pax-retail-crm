@@ -20,20 +20,24 @@ describe('entegrasyon pptx', () => {
 
   it('builds a summary slide plus paged detail slides per group', () => {
     const slides = buildEntegrasyonSlides(rows, { today: new Date(2026, 11, 11), scope: '' });
-    // summary + 507 (2 pages) + EFT-POS (1) + Seçilmedi (1); empty "both" group skipped
-    expect(slides).toHaveLength(5);
-    expect(buildEntegrasyonSlides(rows, { today: new Date(), scope: '', pos: 'eft_pos' })).toHaveLength(2);
+    // cover + summary + charts + 507 (2 pages) + EFT-POS + Seçilmedi + closing
+    expect(slides).toHaveLength(8);
+    expect(buildEntegrasyonSlides(rows, { today: new Date(), scope: '', pos: 'eft_pos' })).toHaveLength(5);
   });
 
   it('assembles a valid package with escaped text', async () => {
     const template = await fs.readFile(path.join(process.cwd(), 'templates', 'takip-listesi-template.pptx'));
     const slides = buildEntegrasyonSlides(rows, { today: new Date(2026, 11, 11), scope: 'Retail' });
-    const buffer = await assembleDeck(template, slides);
+    const brandDir = path.join(process.cwd(), 'templates', 'brand');
+    const buffer = await assembleDeck(template, slides, {
+      background: await fs.readFile(path.join(brandDir, 'pax-antet-bg.png')),
+      logo: await fs.readFile(path.join(brandDir, 'pax-logo.png')),
+    });
     const zip = await JSZip.loadAsync(buffer);
     const slideFiles = Object.keys(zip.files).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n));
     expect(slideFiles).toHaveLength(slides.length);
     const all = (await Promise.all(slideFiles.map((n) => zip.file(n)!.async('string')))).join('');
-    expect(all).toContain('KASAPOS ENTEGRASYON DURUMU');
+    expect(all).toContain('KasaPOS Entegrasyon Durumu');
     expect(all).toContain('not &amp; &lt;özel&gt;');
   });
 });

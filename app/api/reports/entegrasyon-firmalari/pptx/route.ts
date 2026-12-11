@@ -29,7 +29,11 @@ export async function GET(request: Request) {
     const scope = [payload.filters.isKolu, posLabel].filter(Boolean).join(' · ');
     const slides = buildEntegrasyonSlides(payload.rows, { today, scope, pos });
     const template = await fs.readFile(path.join(process.cwd(), 'templates', 'takip-listesi-template.pptx'));
-    const buffer = await assembleDeck(template, slides);
+    const brandDir = path.join(process.cwd(), 'templates', 'brand');
+    const buffer = await assembleDeck(template, slides, {
+      background: await fs.readFile(path.join(brandDir, 'pax-antet-bg.png')),
+      logo: await fs.readFile(path.join(brandDir, 'pax-logo.png')),
+    });
     const stamp = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     const fileName = `entegrasyon-durumu-${pos || 'hepsi'}-${stamp}.pptx`;
     return new NextResponse(new Uint8Array(buffer), {
