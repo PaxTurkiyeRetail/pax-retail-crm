@@ -6,6 +6,20 @@ import { normalizeDepartments } from '@/lib/departments';
 import type { PageFilterConfig } from '@/lib/filters/schema';
 import { parsePhaseRange, trFold } from '@/lib/filters/sql';
 import { useUrlFilters } from '@/lib/filters/use-url-filters';
+import { posTebligLabel } from '@/lib/pos-teblig';
+
+const POS_TONE: Record<string, { bg: string; color: string }> = {
+  vuk507: { bg: '#ede9fe', color: '#5b21b6' },
+  eft_pos: { bg: '#dbeafe', color: '#1e40af' },
+  both: { bg: '#dcfce7', color: '#166534' },
+};
+const POS_FILTERS = [
+  { key: '', label: 'Tümü' },
+  { key: 'vuk507', label: '507' },
+  { key: 'eft_pos', label: 'EFT-POS' },
+  { key: 'both', label: 'EFT-POS + 507' },
+  { key: 'none', label: 'Seçilmedi' },
+];
 
 const KOLU_SIRA: Record<string, number> = { Retail: 0, Bank: 1, Vertical: 2 };
 
@@ -20,6 +34,8 @@ type Row = {
   entegrasyonTamamlandi: boolean;
   sonNot: string | null;
   sonEventTarihi: string | null;
+  posTeblig: string | null;
+  inIntegration: boolean;
 };
 
 type Payload = {
@@ -99,6 +115,7 @@ export default function EntegrasyonRaporuClient() {
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState(false);
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
+  const [posFilter, setPosFilter] = useState('');
 
   const allowedDepartments = useMemo(
     () => (data.allowedDepartments?.length ? normalizeDepartments(data.allowedDepartments) : null),
@@ -144,31 +161,51 @@ export default function EntegrasyonRaporuClient() {
 
   useEffect(() => { void load(isKolu); }, [load, isKolu]);
 
-  const sortedRows = useMemo(() => {
+  // Every filter except EFT-POS / 507, so the summary cards keep their counts.
+  const baseRows = useMemo(() => {
     const phase = values.phase ? parsePhaseRange(values.phase) : null;
     const q = values.q ? trFold(values.q) : '';
     return data.rows
       .filter((r) => !phase || (r.aktifFazNo != null && r.aktifFazNo >= phase.min && r.aktifFazNo <= phase.max))
       .filter((r) => !values.status || r.entegrasyonModeli === values.status)
-      .filter((r) => !q || trFold(`${r.musteri} ${r.sonNot ?? ''}`).includes(q))
+      .filter((r) => !q || trFold(`${r.musteri} ${r.sonNot ?? ''}`).includes(q));
+  }, [data.rows, values.phase, values.status, values.q]);
+
+  const posCounts = useMemo(() => {
+    const c: Record<string, { total: number; done: number }> = {};
+    for (const f of POS_FILTERS) c[f.key] = { total: 0, done: 0 };
+    for (const r of baseRows) {
+      for (const key of ['', r.posTeblig ?? 'none']) {
+        c[key].total += 1;
+        if (r.entegrasyonTamamlandi) c[key].done += 1;
+      }
+    }
+    return c;
+  }, [baseRows]);
+
+  const sortedRows = useMemo(() => {
+    return baseRows
+      .filter((r) => !posFilter || (posFilter === 'none' ? !r.posTeblig : r.posTeblig === posFilter))
       .sort((a, b) => {
         const sa = KOLU_SIRA[a.isKolu ?? ''] ?? 99;
         const sb = KOLU_SIRA[b.isKolu ?? ''] ?? 99;
         if (sa !== sb) return sa - sb;
         return a.musteri.localeCompare(b.musteri, 'tr');
       });
-  }, [data.rows, values.phase, values.status, values.q]);
+  }, [baseRows, posFilter]);
 
   const exportExcel = useCallback(async () => {
     setExporting(true);
     try {
-      const header = ['Firma', 'Entegrasyon Modeli', 'İş Kolu', 'Mevcut Pos Sayısı', 'Aktif Faz', 'Son Not'];
+      const header = ['Firma', 'EFT-POS / 507', 'Entegrasyon Modeli', 'İş Kolu', 'Mevcut Pos Sayısı', 'Aktif Faz', 'Entegrasyon Durumu', 'Son Not'];
       const rows = sortedRows.map((row) => [
         row.musteri,
+        posTebligLabel(row.posTeblig),
         row.entegrasyonModeli,
         row.isKolu ?? '-',
         row.mevcutPosSayisi ?? '-',
         row.aktifFazNo != null ? `Faz ${row.aktifFazNo}${row.aktifFazAdi ? ` — ${row.aktifFazAdi}` : ''}` : '-',
+        row.entegrasyonTamamlandi ? 'Tamamlandı' : row.inIntegration ? 'Devam ediyor' : 'Entegrasyon süreci yok',
         row.sonNot ?? '-',
       ]);
       await downloadStyledXlsx('entegrasyon-raporu.xlsx', header, rows);
@@ -182,8 +219,31 @@ export default function EntegrasyonRaporuClient() {
       <div className="pax-card" style={{ padding: 20, marginBottom: 16 }}>
         <h1 style={{ margin: 0, fontSize: 20 }}>KasaPOS Entegrasyon Raporu</h1>
         <p style={{ margin: '6px 0 0', color: 'var(--text-3)', fontSize: 13 }}>
-          Entegrasyon süreci açık müşterilerin ve iş ortaklarının aktif fazı ile son aktivite notu.
+          Entegrasyon süreci açık müşteri/iş ortakları ile EFT-POS / 507 seçili firmaların aktif fazı ve son aktivite notu.
         </p>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
+          {POS_FILTERS.map((f) => {
+            const c = posCounts[f.key] ?? { total: 0, done: 0 };
+            const active = posFilter === f.key;
+            const tone = POS_TONE[f.key];
+            return (
+              <button
+                key={f.key || 'all'}
+                type="button"
+                onClick={() => setPosFilter(f.key)}
+                style={{
+                  textAlign: 'left', padding: '10px 14px', minWidth: 140, borderRadius: 12, cursor: 'pointer',
+                  border: active ? '2px solid var(--accent, #0e6fc7)' : '1px solid var(--border-1, #e5e7eb)',
+                  background: tone?.bg ?? 'var(--surface-2, #f8fafc)', color: tone?.color ?? 'inherit',
+                }}
+              >
+                <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.85 }}>{f.label}</div>
+                <div style={{ fontSize: 22, fontWeight: 800 }}>{c.total.toLocaleString('tr-TR')}</div>
+                <div style={{ fontSize: 11, opacity: 0.8 }}>✅ {c.done} tamamlandı · {c.total - c.done} devam</div>
+              </button>
+            );
+          })}
+        </div>
         <div style={{ marginTop: 14 }}>
           <FilterBar
             config={filterConfig}
@@ -217,6 +277,7 @@ export default function EntegrasyonRaporuClient() {
           <thead>
             <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--border-1, #e5e7eb)' }}>
               <th style={{ padding: '10px 14px' }}>Firma</th>
+              <th style={{ padding: '10px 14px', whiteSpace: 'nowrap' }}>EFT-POS / 507</th>
               <th style={{ padding: '10px 14px' }}>Model</th>
               <th style={{ padding: '10px 14px' }}>İş Kolu</th>
               <th style={{ padding: '10px 40px 10px 14px', whiteSpace: 'nowrap', textAlign: 'right' }}>Mevcut Pos Sayısı</th>
@@ -226,9 +287,9 @@ export default function EntegrasyonRaporuClient() {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={6} style={{ padding: 20, textAlign: 'center', color: 'var(--text-3)' }}>Yükleniyor…</td></tr>
+              <tr><td colSpan={7} style={{ padding: 20, textAlign: 'center', color: 'var(--text-3)' }}>Yükleniyor…</td></tr>
             ) : sortedRows.length === 0 ? (
-              <tr><td colSpan={6} style={{ padding: 20, textAlign: 'center', color: 'var(--text-3)' }}>Kayıt yok.</td></tr>
+              <tr><td colSpan={7} style={{ padding: 20, textAlign: 'center', color: 'var(--text-3)' }}>Kayıt yok.</td></tr>
             ) : sortedRows.map((row) => {
               // 16.09: eşik artık sunucuda hesaplanıyor (crm_entegrasyon_durumu, migration 037) —
               // iş ortağı vs son müşteri farklı fazlarda "tamamlandı" sayılıyor, tek sabit sayı
@@ -243,7 +304,15 @@ export default function EntegrasyonRaporuClient() {
                   }}
                 >
                   <td style={{ padding: '10px 14px', fontWeight: 600 }}>{row.musteri}</td>
-                  <td style={{ padding: '10px 14px' }}>{row.entegrasyonModeli}</td>
+                  <td style={{ padding: '10px 14px' }}>
+                    {row.posTeblig ? (
+                      <span style={{ fontSize: 12, fontWeight: 700, padding: '2px 8px', borderRadius: 8, whiteSpace: 'nowrap', background: POS_TONE[row.posTeblig]?.bg, color: POS_TONE[row.posTeblig]?.color }}>{posTebligLabel(row.posTeblig)}</span>
+                    ) : <span style={{ color: 'var(--text-3)' }}>—</span>}
+                  </td>
+                  <td style={{ padding: '10px 14px' }}>
+                    {row.entegrasyonModeli}
+                    {!row.inIntegration ? <div style={{ fontSize: 11, color: 'var(--text-3)' }}>entegrasyon süreci yok</div> : null}
+                  </td>
                   <td style={{ padding: '10px 14px' }}>{row.isKolu ?? '—'}</td>
                   <td style={{ padding: '10px 40px 10px 14px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{row.mevcutPosSayisi == null ? '—' : row.mevcutPosSayisi.toLocaleString('tr-TR')}</td>
                   <td style={{ padding: '10px 14px', fontWeight: done ? 700 : 400, color: done ? '#15803d' : undefined }}>
