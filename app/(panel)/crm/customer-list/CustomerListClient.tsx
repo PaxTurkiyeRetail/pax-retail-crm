@@ -81,6 +81,13 @@ export default function CustomerListClient() {
   const [move, setMove] = useState<MoveDialog | null>(null);
   const [adding, setAdding] = useState<{ owner: string; category: CustomerListCategory; value: string } | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  // Görünüm: 'table' = sade liste (Firma · Kategori · Account), 'board' = eski kolon/sürükle-bırak.
+  const [view, setView] = useState<'table' | 'board'>('table');
+  useEffect(() => {
+    const saved = window.localStorage.getItem('cl-view');
+    if (saved === 'board' || saved === 'table') setView(saved);
+  }, []);
+  const changeView = (next: 'table' | 'board') => { setView(next); window.localStorage.setItem('cl-view', next); };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -143,6 +150,13 @@ export default function CustomerListClient() {
     for (const item of items) if (item.updatedAt && (!best || item.updatedAt > (best.updatedAt ?? ''))) best = item;
     return best;
   }, [items]);
+  // Tablo görünümü: aynı filtreler (Account · Kategori · Ara), firmaya göre alfabetik.
+  const tableRows = useMemo(() => {
+    const ownerNames = new Set(visibleOwners.map((owner) => normalizeName(owner.name)));
+    return visibleItems
+      .filter((item) => (category === 'all' || item.category === category) && (!ownerFilter || ownerNames.has(normalizeName(item.owner))))
+      .sort((a, b) => a.firma.localeCompare(b.firma, 'tr'));
+  }, [visibleItems, visibleOwners, category, ownerFilter]);
   const itemById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
 
   /* --- yerel güncelleme yardımcıları -------------------------------------- */
@@ -327,6 +341,10 @@ export default function CustomerListClient() {
           </p>
         </div>
         <div className="cl-hero-actions">
+          <div className="cl-view-toggle" role="group" aria-label="Görünüm">
+            <button type="button" className={`cl-btn light ${view === 'table' ? 'on' : ''}`} aria-pressed={view === 'table'} onClick={() => changeView('table')}>Tablo</button>
+            <button type="button" className={`cl-btn light ${view === 'board' ? 'on' : ''}`} aria-pressed={view === 'board'} onClick={() => changeView('board')}>Kolon</button>
+          </div>
           <button type="button" className="cl-btn light" onClick={() => void load()} disabled={loading}>{loading ? 'Yükleniyor…' : 'Yenile'}</button>
         </div>
       </section>
@@ -362,7 +380,88 @@ export default function CustomerListClient() {
         <div className="cl-state">Liste boş. {canManage ? 'Kolon altındaki "+ Firma ekle" ile başlayın.' : 'Henüz kayıt girilmemiş.'}</div>
       ) : null}
 
-      {payload && items.length ? categories.map((cat) => {
+      {payload && items.length && view === 'table' ? (
+        <section className="cl-flat" aria-label="Account atama tablosu">
+          <table>
+            <thead>
+              <tr>
+                <th>Firma</th>
+                <th>Kategori</th>
+                <th>Account</th>
+                <th>Not</th>
+                {canManage ? <th aria-label="İşlem" /> : null}
+              </tr>
+            </thead>
+            <tbody>
+              {tableRows.map((item) => {
+                const ownerKey = findOwner(owners, item.owner)?.name ?? item.owner;
+                return (
+                  <tr key={item.id} className={busy.has(item.id) ? 'busy' : ''}>
+                    <td className="cl-flat-firma">
+                      {edit?.id === item.id ? (
+                        <form
+                          className="cl-flat-edit"
+                          onSubmit={async (event) => {
+                            event.preventDefault();
+                            const firma = cleanFirmName(edit.firma);
+                            if (!firma) return;
+                            const body: Record<string, unknown> = {};
+                            if (firma !== item.firma) body.firma = firma;
+                            const note = edit.note.trim() || null;
+                            if (note !== (item.note ?? null)) body.note = note;
+                            setEdit(null);
+                            if (Object.keys(body).length) await patchItem(item.id, body);
+                          }}
+                        >
+                          <input autoFocus value={edit.firma} onChange={(event) => setEdit({ ...edit, firma: event.target.value })} aria-label="Firma adı" maxLength={160} />
+                          <input value={edit.note} onChange={(event) => setEdit({ ...edit, note: event.target.value })} aria-label="Not" placeholder="Not (isteğe bağlı)" maxLength={500} />
+                          <button type="submit" className="cl-btn primary sm">Kaydet</button>
+                          <button type="button" className="cl-btn sm" onClick={() => setEdit(null)}>Vazgeç</button>
+                        </form>
+                      ) : item.firma}
+                    </td>
+                    <td>
+                      {canManage ? (
+                        <select
+                          value={item.category}
+                          aria-label={`${item.firma} kategori`}
+                          onChange={(event) => void moveItem(item, { owner: item.owner, category: event.target.value as CustomerListCategory, beforeId: null })}
+                        >
+                          {CUSTOMER_LIST_CATEGORIES.map((cat) => <option key={cat.key} value={cat.key}>{cat.key} · {cat.label}</option>)}
+                        </select>
+                      ) : (
+                        <span className={`cl-cat-badge ${CATEGORY_TONE[item.category]}`}>{item.category}</span>
+                      )}
+                    </td>
+                    <td>
+                      {canManage ? (
+                        <select
+                          value={ownerKey}
+                          aria-label={`${item.firma} account`}
+                          onChange={(event) => void moveItem(item, { owner: event.target.value, category: item.category, beforeId: null })}
+                        >
+                          {owners.some((o) => o.name === ownerKey) ? null : <option value={ownerKey}>{ownerKey}</option>}
+                          {owners.map((owner) => <option key={owner.name} value={owner.name}>{owner.name}</option>)}
+                        </select>
+                      ) : item.owner}
+                    </td>
+                    <td className="cl-flat-note">{item.note ?? ''}</td>
+                    {canManage ? (
+                      <td className="cl-flat-actions">
+                        <button type="button" className="cl-btn sm" onClick={() => setEdit({ id: item.id, firma: item.firma, note: item.note ?? '' })}>Düzenle</button>
+                        <button type="button" className="cl-btn sm" onClick={() => void deleteItem(item)}>Kaldır</button>
+                      </td>
+                    ) : null}
+                  </tr>
+                );
+              })}
+              {!tableRows.length ? <tr><td colSpan={canManage ? 5 : 4} className="cl-empty">Eşleşen firma yok</td></tr> : null}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
+
+      {payload && items.length && view === 'board' ? categories.map((cat) => {
         const catItems = visibleItems.filter((item) => item.category === cat.key);
         const catTotal = totals[cat.key];
         return (

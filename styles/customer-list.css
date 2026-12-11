@@ -252,3 +252,30 @@
   .cl-shell .cl-col { border-right: 0; border-bottom: 1px solid var(--border); }
   .cl-shell .cl-col:last-child { border-bottom: 0; }
   }
+
+/* --- Tablo görünümü (Firma · Kategori · Account) ------------------------------ */
+.cl-shell .cl-view-toggle { display: inline-flex; gap: 4px; }
+.cl-shell .cl-btn.light.on { background: #fff; color: #0b1f4d; border-color: #fff; }
+.cl-shell .cl-flat {
+  border: 1px solid var(--border); border-radius: 16px; background: var(--surface);
+  box-shadow: var(--shadow-sm); overflow: auto;
+}
+.cl-shell .cl-flat table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.cl-shell .cl-flat th {
+  position: sticky; top: 0; z-index: 1; text-align: left; padding: 10px 14px;
+  font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--text-3); background: var(--surface); border-bottom: 1px solid var(--border);
+}
+.cl-shell .cl-flat td { padding: 8px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; color: var(--text); }
+.cl-shell .cl-flat tbody tr:hover { background: var(--accent-soft); }
+.cl-shell .cl-flat tr.busy { opacity: .55; }
+.cl-shell .cl-flat-firma { font-weight: 800; }
+.cl-shell .cl-flat-note { color: var(--text-3); font-size: 13px; max-width: 320px; }
+.cl-shell .cl-flat-actions { white-space: nowrap; text-align: right; }
+.cl-shell .cl-flat-actions .cl-btn + .cl-btn { margin-left: 6px; }
+.cl-shell .cl-flat select, .cl-shell .cl-flat-edit input {
+  min-height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); color: var(--text); font-size: 13px;
+}
+.cl-shell .cl-flat select { min-width: 170px; }
+.cl-shell .cl-flat-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
