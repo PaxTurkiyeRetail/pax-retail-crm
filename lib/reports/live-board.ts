@@ -414,10 +414,11 @@ const Q_SALE_NO_ITEMS = `
 // iş ortağı: faz>=10 "Entegrasyon Süreci Tamamlandı", son müşteri: faz>=24 "Rollout".
 // Entegrasyon Raporu ile AYNI görünüm kullanılır (altın kural 17 — ikinci tanım yazılmaz).
 const Q_INTEGRATIONS = `
-  select coalesce(nullif(trim(sorumlu), ''), 'Havuz Account') as owner,
+  select account as owner,
          count(*)::int as total,
-         count(*) filter (where entegrasyon_tamamlandi)::int as done
-  from public.crm_entegrasyon_durumu
+         count(*) filter (where case when is_ortagi_rolu then entegrasyon_tamamlandi else satis_rollout end)::int as done
+  from public.crm_firma_rapor -- tek ortak kaynak (migration 062); eşikler 037 ile aynı
+  where entegrasyon_acik
   group by 1
 `;
 
