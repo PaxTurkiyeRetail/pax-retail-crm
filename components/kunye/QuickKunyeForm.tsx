@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { POS_TEBLIG_OPTIONS } from '@/lib/pos-teblig';
 
 
 type KunyeOption = { label: string; value: string };
@@ -144,6 +145,17 @@ export default function QuickKunyeForm({ musteriId, musteriAdi, existingData, on
   const [parameterOptions, setParameterOptions] = useState<KunyeOptionMap>(FALLBACK_KUNYE_OPTIONS);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  // EFT-POS / 507 lives on musteriler.pos_teblig; saved via /api/crm/pos-teblig on submit when changed.
+  const [posTeblig, setPosTeblig] = useState('');
+  const [posTebligInitial, setPosTebligInitial] = useState('');
+  useEffect(() => {
+    let alive = true;
+    fetch(`/api/crm/pos-teblig?musteriId=${encodeURIComponent(musteriId)}`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (alive && d) { setPosTeblig(d.pos_teblig ?? ''); setPosTebligInitial(d.pos_teblig ?? ''); } })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [musteriId]);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     genel: true,
     sabit_kasa: false,
@@ -246,6 +258,16 @@ export default function QuickKunyeForm({ musteriId, musteriAdi, existingData, on
         throw new Error(data.message || 'Kayıt başarısız');
       }
 
+      if (posTeblig !== posTebligInitial) {
+        const posRes = await fetch('/api/crm/pos-teblig', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ musteriId, pos_teblig: posTeblig }),
+        });
+        const posData = await posRes.json().catch(() => ({}));
+        if (!posRes.ok) throw new Error(posData.message || 'EFT-POS / 507 kaydedilemedi');
+      }
+
       onSaved?.();
       router.refresh();
       router.push(`/crm/${musteriId}`);
@@ -333,6 +355,22 @@ export default function QuickKunyeForm({ musteriId, musteriAdi, existingData, on
                 {opt('kunye_is_kolu').map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
               </select>
               <small className="muted">Müşteri kartıyla senkron çalışır; buradan değiştirmek kartı da günceller.</small>
+            </div>
+
+            <div>
+              <label className="pax-label" style={{ display: 'block', marginBottom: 8 }}>
+                EFT-POS / 507
+              </label>
+              <select
+                value={posTeblig}
+                onChange={(e) => setPosTeblig(e.target.value)}
+                className="pax-input"
+                style={{ width: '100%', minHeight: 48, fontSize: 16 }}
+              >
+                <option value="">Seçilmedi</option>
+                {POS_TEBLIG_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+              <small className="muted">Firma kartı, EFT-POS / 507 ekranı ve aktivite girişiyle aynı alan.</small>
             </div>
 
             {/* Satici Etiketi - Hunter (yeni kazanim) / Farmer (portfoy buyutme) */}
