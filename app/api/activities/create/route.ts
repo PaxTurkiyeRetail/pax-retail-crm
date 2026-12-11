@@ -7,6 +7,8 @@ import { completeActivitiesForSamePhase, completePreviousOpenActivities } from '
 import { activityScopeForChannel, affectsPhaseForChannel, isBusinessPartnerActivity, isPureBusinessPartnerRelationship, isTechnicalChannel, normalizeChannel } from '@/lib/activity-channels';
 import { assertActiveParameterValue } from '@/lib/system-parameters';
 import { validateActivityDate } from '@/lib/activities/activity-date';
+import { isPosTeblig } from '@/lib/pos-teblig';
+import { tryRecordAuditEvent } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -164,12 +166,19 @@ export async function POST(req: Request) {
 
   const { data: customer } = await admin
     .from('musteriler')
-    .select('id,musteri,sorumlu,sektor,owner_user_id,customer_type,pipeline_policy,integration_enabled')
+    .select('id,musteri,sorumlu,sektor,owner_user_id,customer_type,pipeline_policy,integration_enabled,pos_teblig,is_kolu')
     .eq('id', musteri_id)
     .maybeSingle();
 
   if (!customer?.id) {
     return NextResponse.json({ message: 'Müşteri bulunamadı' }, { status: 404 });
+  }
+
+  // EFT-POS / 507 (migration 061): a new activity on a firm without a choice must pick one (banks exempt).
+  const requestedPosTeblig = String((body as any).pos_teblig ?? '').trim();
+  const posTebligMissing = !activity_id && !(customer as any).pos_teblig && !/bank/i.test(String((customer as any).is_kolu ?? ''));
+  if (posTebligMissing && !isPosTeblig(requestedPosTeblig)) {
+    return NextResponse.json({ message: 'Bu firma için EFT-POS / 507 seçimi zorunlu.' }, { status: 400 });
   }
 
   let existingContactId: string | null = null;
@@ -302,6 +311,23 @@ export async function POST(req: Request) {
 
   if (!resolvedBekleyenTaraf && !phaseOptionalCustomer) {
     return NextResponse.json({ message: EMPTY_WAITING_SIDE_MESSAGE, debug: { receivedKeys: Object.keys(body || {}) } }, { status: 400 });
+  }
+
+  if (posTebligMissing) {
+    const { error: posErr } = await admin
+      .from('musteriler')
+      .update({ pos_teblig: requestedPosTeblig, updated_at: new Date().toISOString() })
+      .eq('id', musteri_id);
+    if (posErr) return NextResponse.json({ message: posErr.message }, { status: 400 });
+    await tryRecordAuditEvent({
+      actorId: me.id,
+      actorEmail: me.email,
+      action: 'customer.updated',
+      resourceType: 'customer',
+      resourceId: musteri_id,
+      before: { pos_teblig: null },
+      after: { pos_teblig: requestedPosTeblig, source: 'activity_create' },
+    });
   }
 
   let activityUpdated = false;

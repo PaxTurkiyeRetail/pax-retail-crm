@@ -8,6 +8,20 @@ import { isPosTeblig } from '@/lib/pos-teblig';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
+// Activity form asks: does this firm still need an EFT-POS / 507 choice? (banks exempt)
+export async function GET(req: Request) {
+  try {
+    await requireCrmAccessOrThrow();
+    const musteriId = new URL(req.url).searchParams.get('musteriId')?.trim();
+    if (!musteriId) return NextResponse.json({ message: 'musteriId gerekli' }, { status: 400 });
+    const { data } = await createPgAdminClient().from('musteriler').select('pos_teblig,is_kolu').eq('id', musteriId).maybeSingle();
+    const posTeblig = (data as any)?.pos_teblig ?? null;
+    return NextResponse.json({ pos_teblig: posTeblig, required: Boolean(data) && !posTeblig && !/bank/i.test(String((data as any)?.is_kolu ?? '')) });
+  } catch (error: any) {
+    return NextResponse.json({ message: error?.message || 'Okunamadı.' }, { status: error?.status || 400 });
+  }
+}
+
 // EFT-POS / 507 — single-field update from the künye card badge (same pattern as /api/crm/is-kolu).
 export async function POST(req: Request) {
   try {

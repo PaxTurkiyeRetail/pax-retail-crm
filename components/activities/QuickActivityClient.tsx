@@ -7,6 +7,7 @@ import Link from 'next/link';
 import TechnicalContactSelect from './TechnicalContactSelect';
 import ActivitySelect from './ActivitySelect';
 import { isPureBusinessPartnerRelationship } from '@/lib/activity-channels';
+import { POS_TEBLIG_OPTIONS } from '@/lib/pos-teblig';
 
 type Customer = {
   musteri_id: string;
@@ -367,6 +368,21 @@ export default function QuickActivityClient() {
   const technicalMissingPhase = isTechnicalActivity && !phaseOptionalTechnicalCustomer && !fazNo && !adminPicksPhase;
   const missingPartnerRelationship = isPartnerActivityType && !selectedCustomer?.has_integration_process && !(Boolean(editId) && originalActivityContext === 'business_partner');
 
+  // EFT-POS / 507: firm without a choice must pick one here (new activities only; banks exempt).
+  const [posRequired, setPosRequired] = useState(false);
+  const [posTeblig, setPosTeblig] = useState('');
+  useEffect(() => {
+    setPosRequired(false);
+    setPosTeblig('');
+    if (!musteriId || editId) return;
+    let alive = true;
+    fetch(`/api/crm/pos-teblig?musteriId=${encodeURIComponent(musteriId)}`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (alive && d) setPosRequired(Boolean(d.required)); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [musteriId, editId]);
+
   useEffect(() => {
     if (phaseOptionalCustomer) {
       setSonrakiAksiyonVar(false);
@@ -379,6 +395,7 @@ export default function QuickActivityClient() {
     if (!editReady || !musteriId || !aktiviteTipi || !notlar.trim() || missingPartnerRelationship) {
       return false;
     }
+    if (posRequired && !posTeblig) return false;
     if (!isTechnicalActivity && !phaseOptionalCustomer && (fazNo === null || !fazDurum || !bekleyenTaraf)) {
       return false;
     }
@@ -391,7 +408,7 @@ export default function QuickActivityClient() {
       return false;
     }
     return true;
-  }, [editReady, musteriId, aktiviteTipi, fazNo, fazDurum, bekleyenTaraf, notlar, isTechnicalActivity, isPartnerActivityType, partnerActivityAccess, phaseOptionalCustomer, phaseOptionalTechnicalCustomer, canCreateTechnical, sonrakiAksiyonVar, sonrakiTarih, sonrakiTip, missingPartnerRelationship]);
+  }, [editReady, musteriId, aktiviteTipi, fazNo, fazDurum, bekleyenTaraf, notlar, isTechnicalActivity, isPartnerActivityType, partnerActivityAccess, phaseOptionalCustomer, phaseOptionalTechnicalCustomer, canCreateTechnical, sonrakiAksiyonVar, sonrakiTarih, sonrakiTip, missingPartnerRelationship, posRequired, posTeblig]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -415,6 +432,7 @@ export default function QuickActivityClient() {
         faz_durum: fazDurum,
         bekleyen_taraf: bekleyenTaraf,
         notlar: notlar.trim(),
+        ...(posRequired ? { pos_teblig: posTeblig } : {}),
         ...(ACTIVITY_DATE_PICKER_ENABLED || editId ? { aktivite_tarihi: aktiviteTarihi } : {}),
         ...(!isTechnicalActivity && !phaseOptionalCustomer && sonrakiAksiyonVar && {
           plan: {
@@ -522,6 +540,16 @@ export default function QuickActivityClient() {
                 )}
               </div>
             )}
+            {posRequired ? (
+              <div style={{ marginTop: 12, padding: 12, borderRadius: 10, border: '1px solid rgba(245,158,11,0.55)', background: 'rgba(245,158,11,0.08)' }}>
+                <label className="pax-label" style={{ display: 'block', marginBottom: 6 }}>EFT-POS / 507 *</label>
+                <div style={{ fontSize: 12, color: 'var(--text-3)', marginBottom: 8 }}>Bu firma için henüz seçilmemiş. Bir kez seçin, firmaya kaydedilir.</div>
+                <ActivitySelect value={posTeblig} label="EFT-POS / 507" onValueChange={(value) => setPosTeblig(String(value))} className="pax-input" required style={{ width: '100%', minHeight: 48, fontSize: 16 }}>
+                  <option value="">Seçin...</option>
+                  {POS_TEBLIG_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </ActivitySelect>
+              </div>
+            ) : null}
           </div>
 
           <div>

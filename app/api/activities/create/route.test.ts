@@ -8,10 +8,12 @@ const state = vi.hoisted(() => ({
   phaseOptional: false,
   customerType: 'standard',
   integrationEnabled: false,
+  posTeblig: 'vuk507' as string | null,
   relationships: [{ role_key: 'customer', is_active: true }] as Record<string, unknown>[],
   writes: vi.fn(),
 }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+vi.mock('@/lib/audit', () => ({ tryRecordAuditEvent: vi.fn() }));
 vi.mock('@/lib/authz', () => ({
   requireActivityCreateOrThrow: async () => state.user,
   userHasPermission: (u: typeof state.user, p: string) => u.permissions.includes(p),
@@ -30,7 +32,7 @@ vi.mock('@/lib/pg/admin', () => ({ createPgAdminClient: () => ({
       not: () => query, order: () => query, limit: () => query,
       eq: (key: string, value: unknown) => { filters[key] = value; return query; },
       maybeSingle: async () => ({ data: table === 'musteriler'
-        ? { id: 'firm-a', owner_user_id: 'u1', customer_type: state.customerType, integration_enabled: state.integrationEnabled, pipeline_policy: state.phaseOptional ? 'phase_optional' : 'phase_required' }
+        ? { id: 'firm-a', owner_user_id: 'u1', customer_type: state.customerType, integration_enabled: state.integrationEnabled, pos_teblig: state.posTeblig, is_kolu: 'Retail', pipeline_policy: state.phaseOptional ? 'phase_optional' : 'phase_required' }
         : table === 'customer_technical_contacts'
           ? state.contact && Object.entries(filters).every(([k, v]) => state.contact?.[k] === v) ? state.contact : null
           : state.existing && Object.entries(filters).every(([k, v]) => state.existing?.[k] === v) ? state.existing : null }),
@@ -49,7 +51,14 @@ function request(extra: Record<string, unknown> = {}) {
   return new Request('http://localhost/api/activities/create', { method: 'POST', body: JSON.stringify({ activity_id: 'activity-1', musteri_id: 'firm-a', kanal: 'Telefon', ...extra }) });
 }
 describe('activity edits through the create endpoint', () => {
-  beforeEach(() => { state.writes.mockClear(); state.phaseOptional = false; state.customerType = 'standard'; state.integrationEnabled = false; state.contact = null; state.relationships = [{ role_key: 'customer', is_active: true }]; state.user.role = 'account_manager'; state.user.permissions = ['activity.create', 'activity.update.own']; state.existing = { id: 'activity-1', musteri_id: 'firm-a', created_by_user_id: 'u1' }; });
+  beforeEach(() => { state.writes.mockClear(); state.phaseOptional = false; state.customerType = 'standard'; state.integrationEnabled = false; state.posTeblig = 'vuk507'; state.contact = null; state.relationships = [{ role_key: 'customer', is_active: true }]; state.user.role = 'account_manager'; state.user.permissions = ['activity.create', 'activity.update.own']; state.existing = { id: 'activity-1', musteri_id: 'firm-a', created_by_user_id: 'u1' }; });
+  it('requires an EFT-POS / 507 choice on a new activity for a firm without one', async () => {
+    state.posTeblig = null;
+    const res = await POST(request({ activity_id: null }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ message: 'Bu firma için EFT-POS / 507 seçimi zorunlu.' });
+    expect(state.writes).not.toHaveBeenCalled();
+  });
   it('rejects an activity belonging to another firm before any writes', async () => {
     state.existing!.musteri_id = 'firm-b';
     expect((await POST(request())).status).toBe(404);
