@@ -18,6 +18,10 @@ import { DEPARTMENT_LABELS, type Department } from '@/lib/departments';
 import { resolveOwner } from '@/lib/reports/owner-filter';
 import CustomersHero from '@/components/crm/CustomersHero';
 import { HAVUZ_ACCOUNT_NAME } from '@/lib/crm';
+import { PSEUDO_OWNERS } from '@/lib/reports/live-board-shared';
+
+// Kişi hesabı olmayan grup sahipleri (Havuz ayrı seçenek): Account Atama ile aynı liste.
+const GROUP_OWNERS: readonly string[] = PSEUDO_OWNERS.filter((name) => name !== HAVUZ_ACCOUNT_NAME);
 import { isBusinessPartnerSector, resolveCustomerTypeForSector } from '@/lib/report-only-customers';
 import { presentKunyeStatus } from '@/lib/kunye';
 import { customerStatusTone, deriveCustomerSegmentation, managementTypeTone } from '@/lib/customer-segmentation';
@@ -1248,9 +1252,15 @@ export default function CrmCustomersClient({ ownerOptions, allowedDepartments }:
                 <span className="label">Sorumlusu</span>
                 <select
                   className="select"
-                  value={ownerUserId}
+                  value={ownerUserId || (GROUP_OWNERS.includes(sorumlu.trim()) ? `group:${sorumlu.trim()}` : '')}
                   onChange={(e) => {
                     const nextId = e.target.value;
+                    if (nextId.startsWith('group:')) {
+                      // Grup sahibi (İş Ortakları / Yemek Kartları): kişi hesabı yok, yalnız ad yazılır.
+                      setOwnerUserId('');
+                      setSorumlu(nextId.slice('group:'.length));
+                      return;
+                    }
                     const nextOwner = ownerDirectoryOptions.find((user) => user.id === nextId);
                     setOwnerUserId(nextId);
                     setSorumlu(nextOwner ? String(nextOwner.full_name ?? nextOwner.email) : HAVUZ_ACCOUNT_NAME);
@@ -1258,6 +1268,9 @@ export default function CrmCustomersClient({ ownerOptions, allowedDepartments }:
                   disabled={!canAssignCustomers}
                 >
                   {canAssignCustomers ? <option value="">Havuz / Atanmamış</option> : null}
+                  {canAssignCustomers || GROUP_OWNERS.includes(sorumlu.trim())
+                    ? GROUP_OWNERS.map((name) => <option key={name} value={`group:${name}`}>{name}</option>)
+                    : null}
                   {ownerDirectoryOptions.map((user) => (
                     <option key={user.id} value={user.id}>{user.full_name} · {user.email}</option>
                   ))}
