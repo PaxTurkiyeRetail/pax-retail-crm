@@ -17,6 +17,7 @@ type Customer = {
   aktif_faz_adi?: string | null;
   customer_type?: string | null;
   is_ortagi_tipi?: string | null;
+  pos_teblig?: string | null;
   has_customer_role?: boolean;
   has_business_partner_role?: boolean;
   partner_subtype?: string | null;
@@ -133,6 +134,7 @@ export default function CustomerDetailPage() {
         musteriId={customer.id}
         customerType={customer.customer_type}
         isOrtagiTipi={customer.is_ortagi_tipi}
+        posTeblig={customer.pos_teblig ?? null}
         hasCustomerRole={customer.has_customer_role}
         hasBusinessPartnerRole={customer.has_business_partner_role}
         partnerSubtype={customer.partner_subtype}

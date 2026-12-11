@@ -3,6 +3,7 @@ import '@/styles/kunye-dashboard.css';
 
 import { useMemo, useState } from 'react';
 import { deriveCustomerSegmentation, customerStatusTone, managementTypeTone } from '@/lib/customer-segmentation';
+import { POS_TEBLIG_OPTIONS, posTebligLabel } from '@/lib/pos-teblig';
 
 type KunyeDashboardProps = {
   kunye: any;
@@ -24,11 +25,41 @@ type KunyeDashboardProps = {
   integrationPhaseStatus?: string | null;
   /** İş Kolu rozetten değiştirilince (kayıt sonrası) üst bileşen veriyi yeniler. */
   onIsKoluChanged?: (value: string) => void;
+  /** EFT-POS / 507 (musteriler.pos_teblig, migration 061). */
+  posTeblig?: string | null;
 };
 
 // İş Kolu seçenekleri: parametre servisinden; erişilemezse sabit yedek.
 const IS_KOLU_FALLBACK = ['Retail', 'Vertical', 'Bank'];
-export default function KunyeDashboard({ kunye, musteriAdi, sektorVeSorumlu, aktifFazNo, musteriId, customerType, isOrtagiTipi, hasCustomerRole, hasBusinessPartnerRole, partnerSubtype, customerPhaseNo, customerPhaseStatus, integrationEnabled, integrationPhaseNo, integrationPhaseStatus, onIsKoluChanged }: KunyeDashboardProps) {
+export default function KunyeDashboard({ kunye, musteriAdi, sektorVeSorumlu, aktifFazNo, musteriId, customerType, isOrtagiTipi, hasCustomerRole, hasBusinessPartnerRole, partnerSubtype, customerPhaseNo, customerPhaseStatus, integrationEnabled, integrationPhaseNo, integrationPhaseStatus, onIsKoluChanged, posTeblig }: KunyeDashboardProps) {
+
+  // EFT-POS / 507 — badge click → select → saved immediately (/api/crm/pos-teblig).
+  const [posOverride, setPosOverride] = useState<string | null | undefined>(undefined);
+  const [editingPos, setEditingPos] = useState(false);
+  const [savingPos, setSavingPos] = useState(false);
+  const posValue = posOverride !== undefined ? posOverride : (posTeblig ?? null);
+  const savePos = async (value: string) => {
+    if (!musteriId || value === (posValue ?? '')) { setEditingPos(false); return; }
+    setSavingPos(true);
+    setIsKoluMsg('');
+    try {
+      const res = await fetch('/api/crm/pos-teblig', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ musteriId, pos_teblig: value }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.message || 'EFT-POS / 507 güncellenemedi.');
+      setPosOverride(data?.pos_teblig ?? null);
+      setEditingPos(false);
+      setIsKoluMsg('EFT-POS / 507 güncellendi.');
+      window.setTimeout(() => setIsKoluMsg(''), 2500);
+    } catch (err) {
+      setIsKoluMsg(err instanceof Error ? err.message : 'EFT-POS / 507 güncellenemedi.');
+    } finally {
+      setSavingPos(false);
+    }
+  };
 
   // İş Kolu — künye kartından tek tıkla değiştirilir. Kayıt yeri müşteri kartı
   // (musteriler.is_kolu, /api/crm/is-kolu); rozet kaydın ardından hemen yeni değeri gösterir.
@@ -200,6 +231,35 @@ export default function KunyeDashboard({ kunye, musteriAdi, sektorVeSorumlu, akt
                   style={{ background: 'rgba(59,130,246,0.22)', border: '1px solid rgba(147,197,253,0.55)', color: '#dbeafe', cursor: musteriId ? 'pointer' : 'default', font: 'inherit' }}
                 >
                   🧭 {isKolu} <span aria-hidden="true" style={{ opacity: 0.7, fontSize: '0.85em' }}>✎</span>
+                </button>
+              )}
+              {editingPos ? (
+                <span className="kd-badge" style={{ background: 'rgba(245,158,11,0.22)', border: '1px solid rgba(252,211,77,0.55)', color: '#fef3c7', gap: 6 }}>
+                  🧾 EFT-POS / 507
+                  <select
+                    autoFocus
+                    value={posValue ?? ''}
+                    disabled={savingPos}
+                    onChange={(e) => void savePos(e.target.value)}
+                    onBlur={() => { if (!savingPos) setEditingPos(false); }}
+                    aria-label="EFT-POS / 507 seç"
+                    style={{ minHeight: 26, padding: '0 6px', borderRadius: 8, border: '1px solid rgba(252,211,77,0.55)', background: '#0f172a', color: '#fef3c7', font: 'inherit', fontWeight: 800 }}
+                  >
+                    <option value="">Seçilmedi</option>
+                    {POS_TEBLIG_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="kd-badge"
+                  onClick={() => { if (musteriId) setEditingPos(true); }}
+                  disabled={!musteriId}
+                  title={musteriId ? 'EFT-POS / 507 seç' : undefined}
+                  aria-label={`EFT-POS / 507: ${posTebligLabel(posValue)}. Değiştirmek için tıkla`}
+                  style={{ background: posValue ? 'rgba(245,158,11,0.22)' : 'rgba(239,68,68,0.22)', border: `1px solid ${posValue ? 'rgba(252,211,77,0.55)' : 'rgba(252,165,165,0.6)'}`, color: posValue ? '#fef3c7' : '#fee2e2', cursor: musteriId ? 'pointer' : 'default', font: 'inherit' }}
+                >
+                  🧾 EFT-POS / 507: {posTebligLabel(posValue)} <span aria-hidden="true" style={{ opacity: 0.7, fontSize: '0.85em' }}>✎</span>
                 </button>
               )}
               {isKoluMsg ? (
