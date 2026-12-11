@@ -20,6 +20,17 @@ export async function saveQuoteGmu(quoteId: string, gmu: QuoteGmu) {
     'update public.quotes set gmu_unit_price = $2, gmu_currency = $3, gmu_term_years = $4 where id = $1',
     [quoteId, gmu.gmu_unit_price, gmu.gmu_currency, gmu.gmu_term_years],
   );
+  if (gmu.gmu_unit_price == null) return;
+  // GMU on a quote means the firm works under 507: null -> vuk507, eft_pos -> both (migration 061).
+  await db.query(
+    `update public.musteriler m
+        set pos_teblig = case when m.pos_teblig = 'eft_pos' then 'both' else 'vuk507' end,
+            updated_at = now()
+       from public.quotes q
+      where q.id = $1 and m.id = q.customer_id
+        and coalesce(m.pos_teblig, '') not in ('vuk507', 'both')`,
+    [quoteId],
+  );
 }
 
 // Sale fields for the won upsert; empty when the quote has no GMU so sale-side edits stay intact.

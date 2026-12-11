@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { POS_TEBLIG_OPTIONS } from '@/lib/pos-teblig';
 
-type Item = { id: string; musteri: string | null; sorumlu: string | null; pos_teblig: string | null };
+type Item = { id: string; musteri: string | null; sorumlu: string | null; pos_teblig: string | null; partner: boolean };
 
 const COLUMNS = [
   { key: '', label: 'Seçilmedi', tone: '#ef4444' },
@@ -128,6 +128,7 @@ export default function PosTebligBoardClient() {
                       <Link href={`/crm/${i.id}`} target="_blank" draggable={false} style={{ fontWeight: 700, color: 'inherit', textDecoration: 'none' }}>
                         {i.musteri || '—'}
                       </Link>
+                      {i.partner ? <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 800, padding: '1px 5px', borderRadius: 6, background: '#e0e7ff', color: '#3730a3' }}>İŞ ORTAĞI</span> : null}
                       {i.sorumlu ? <div style={{ opacity: 0.65, fontSize: 12 }}>{i.sorumlu}</div> : null}
                     </div>
                   ))}
