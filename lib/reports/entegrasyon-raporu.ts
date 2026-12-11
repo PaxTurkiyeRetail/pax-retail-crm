@@ -57,37 +57,32 @@ export async function buildEntegrasyonRaporu(options?: { isKolu?: string; allowe
 
   const result = await db.query(
     `
+      -- Tek ortak kaynak: crm_firma_rapor (migration 062). Faz her zaman ENTEGRASYON hattından
+      -- (14 faz); 1..14 dışındaki eski numaralar görünümde null'a düşer.
       select
         d.customer_id::text as customer_id,
         d.musteri,
         d.is_kolu,
         k.mevcut_pos_sayisi,
         case when d.is_ortagi_rolu then 'İş Ortağı' else 'Müşteri (Kendi Entegrasyonu)' end as entegrasyon_modeli,
-        -- Bu raporda faz her zaman ENTEGRASYON hattından (14 fazlık iş ortağı fazları) gelir;
-        -- müşteri modelindeki firmanın satış (25 fazlık) fazı burada gösterilmez.
-        ef.faz_no as aktif_faz_no,
-        (select ft.asama_adi from public.is_ortagi_faz_tanimlari ft where ft.faz_no = ef.faz_no) as aktif_faz_adi,
+        d.entegrasyon_faz_no as aktif_faz_no,
+        d.entegrasyon_faz_adi as aktif_faz_adi,
         d.entegrasyon_tamamlandi,
         pe.notlar as son_not,
         pe.created_at as son_event_tarihi,
-        m.pos_teblig,
-        m.sorumlu as account_manager,
+        d.pos_teblig,
+        d.account as account_manager,
         d.is_ortagi_rolu,
         fa.adet as faturali_cihaz,
         fa.ay as son_fatura_ayi,
         true as in_integration
-      from public.crm_entegrasyon_durumu d
-      left join public.musteriler m on m.id = d.customer_id
+      from public.crm_firma_rapor d
       left join public.musteri_kunye_v2 k on k.musteri_id = d.customer_id
-      left join lateral (
-        select max(ops.active_phase_no) as faz_no
-        from public.organization_pipeline_states ops
-        where ops.customer_id = d.customer_id and ops.context_key = 'business_partner'
-      ) ef on true
       left join lateral (
         select pe_1.notlar, pe_1.created_at
         from public.pipeline_eventleri pe_1
-        where pe_1.musteri_id = d.customer_id and pe_1.activity_context = d.aktif_baglam
+        where pe_1.musteri_id = d.customer_id
+          and pe_1.activity_context = case when d.is_ortagi_rolu then 'business_partner' else 'customer' end
         order by pe_1.created_at desc
         limit 1
       ) pe on true
@@ -101,7 +96,7 @@ export async function buildEntegrasyonRaporu(options?: { isKolu?: string; allowe
         order by s.period_month desc
         limit 1
       ) fa on true
-      where coalesce(btrim(d.is_kolu), '') <> 'Bank' -- bankalar KasaPOS entegrasyon raporunda yer almaz
+      where d.entegrasyon_acik and coalesce(d.is_kolu, '') <> 'Bank' -- bankalar KasaPOS entegrasyon raporunda yer almaz
       order by d.musteri asc
     `,
     [[...INTEGRATION_DEVICE_SERVICE_KEYS]],
