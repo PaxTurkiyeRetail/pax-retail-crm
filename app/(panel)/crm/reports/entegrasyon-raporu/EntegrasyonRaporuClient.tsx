@@ -297,7 +297,7 @@ export default function EntegrasyonRaporuClient() {
         <h1 style={{ margin: 0, fontSize: 20 }}>KasaPOS Entegrasyon Raporu</h1>
         <p style={{ margin: '6px 0 0', color: 'var(--text-3)', fontSize: 13 }}>
           Entegrasyon firmaları ne durumda: test satışı yapıldı mı, entegrasyon tamamlandı mı, canlıya çıktı mı.
-          Durum aktif fazdan türetilir; KasaPOS hizmet faturası kesilen firma canlı sayılır.
+          Durum yalnız entegrasyon fazından türetilir; faz girilmemiş firma boş görünür.
         </p>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
           {[

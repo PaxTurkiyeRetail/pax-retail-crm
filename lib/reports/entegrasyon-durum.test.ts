@@ -21,8 +21,8 @@ describe('computeDurum', () => {
     expect(m(24)).toEqual({ durum: 'canli', testSatisi: true, tamamlandi: true, canli: true });
   });
 
-  it('faturalı cihaz varsa faz geride olsa da canlı sayılır', () => {
-    expect(computeDurum({ isOrtagi: true, fazNo: 5, tamamlandiFlag: false, faturaliCihaz: 3 }))
-      .toEqual({ durum: 'canli', testSatisi: true, tamamlandi: true, canli: true });
+  it('faturalı cihaz durumu değiştirmez; faz yoksa boş kalır', () => {
+    expect(computeDurum({ isOrtagi: true, fazNo: null, tamamlandiFlag: false, faturaliCihaz: 302 }))
+      .toEqual({ durum: 'baslamadi', testSatisi: false, tamamlandi: false, canli: false });
   });
 });

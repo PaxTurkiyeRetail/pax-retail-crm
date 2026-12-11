@@ -1,5 +1,5 @@
 // Entegrasyon durumu — yönetici sorusu: "canlıya çıktı mı, test satışı yapıldı mı, entegrasyon tamamlandı mı?"
-// Tek kaynak: aktif faz (crm_entegrasyon_durumu) + KasaPOS hizmet faturası (faturalı cihaz = sahada canlı satış).
+// Tek kaynak: entegrasyon hattı fazı. Faturalı cihaz yalnız bilgi sütunu, durumu değiştirmez.
 // İş ortağı fazları: 1-6 geliştirme, 7 SIT, 8+ uçtan uca test / pilot (test satışı yapıldı),
 // 10 entegrasyon tamamlandı, 11+ yaygınlaştırma (canlı). Son müşteri: 1-12 satış / POC hazırlığı,
 // 13+ uçtan uca test (test satışı yapıldı), 24+ rollout (canlı).
@@ -33,8 +33,7 @@ export function durumLabel(key: DurumKey) {
   return DURUM_STAGES.find((s) => s.key === key)?.label ?? key;
 }
 
-export function computeDurum({ isOrtagi, fazNo, tamamlandiFlag, faturaliCihaz }: DurumInput): DurumResult {
-  const faturali = faturaliCihaz > 0;
+export function computeDurum({ isOrtagi, fazNo, tamamlandiFlag }: DurumInput): DurumResult {
   const f = fazNo ?? 0;
   let durum: DurumKey;
   if (isOrtagi) {
@@ -42,7 +41,7 @@ export function computeDurum({ isOrtagi, fazNo, tamamlandiFlag, faturaliCihaz }:
   } else {
     durum = f >= 24 ? 'canli' : f >= 13 ? 'pilot' : f >= 1 ? 'gelistirme' : 'baslamadi';
   }
-  if (faturali) durum = 'canli';
+  // Faturalı cihaz durumu değiştirmez: durum yalnız entegrasyon fazından gelir (faz girilmemişse boş kalır).
   const canli = durum === 'canli';
   const tamamlandi = tamamlandiFlag || canli || durum === 'tamamlandi';
   const testSatisi = tamamlandi || durum === 'pilot';
