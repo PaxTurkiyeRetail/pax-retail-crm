@@ -99,6 +99,7 @@ export async function buildEntegrasyonRaporu(options?: { isKolu?: string; allowe
         order by s.period_month desc
         limit 1
       ) fa on true
+      where coalesce(btrim(d.is_kolu), '') <> 'Bank' -- bankalar KasaPOS entegrasyon raporunda yer almaz
       order by d.musteri asc
     `,
     [[...INTEGRATION_DEVICE_SERVICE_KEYS]],
