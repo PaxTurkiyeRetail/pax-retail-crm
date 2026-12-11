@@ -214,6 +214,36 @@ export default function EntegrasyonRaporuClient() {
     }
   }, [sortedRows]);
 
+  const [deckBusy, setDeckBusy] = useState(false);
+  const downloadDeck = useCallback(async () => {
+    setDeckBusy(true);
+    setError('');
+    try {
+      const params = new URLSearchParams();
+      if (isKolu) params.set('isKolu', isKolu);
+      if (posFilter) params.set('pos', posFilter);
+      const res = await fetch(`/api/reports/entegrasyon-firmalari/pptx?${params.toString()}`, { cache: 'no-store' });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new Error(json?.message || 'Sunum oluşturulamadı.');
+      }
+      const blob = await res.blob();
+      const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'entegrasyon-durumu.pptx';
+      const href = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = href;
+      link.download = name;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(href);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Sunum oluşturulamadı.');
+    } finally {
+      setDeckBusy(false);
+    }
+  }, [isKolu, posFilter]);
+
   return (
     <main className="pax-page-container">
       <div className="pax-card" style={{ padding: 20, marginBottom: 16 }}>
@@ -261,6 +291,15 @@ export default function EntegrasyonRaporuClient() {
                   disabled={exporting || !sortedRows.length}
                 >
                   {exporting ? 'Hazırlanıyor…' : 'Excel İndir'}
+                </button>
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => void downloadDeck()}
+                  disabled={deckBusy || !data.rows.length}
+                  title="Seçili departman ve EFT-POS / 507 kartına göre PowerPoint sunumu"
+                >
+                  {deckBusy ? 'Sunum hazırlanıyor…' : 'Sunum İndir (PPTX)'}
                 </button>
               </>
             )}
