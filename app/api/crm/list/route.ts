@@ -151,6 +151,7 @@ export async function GET(request: Request) {
     const sector = String(url.searchParams.get('sector') ?? '').trim();
     const integration = String(url.searchParams.get('integration') ?? '').trim();
     const kasaFirmasi = String(url.searchParams.get('kasa_firmasi') ?? '').trim();
+    const posTeblig = String(url.searchParams.get('pos_teblig') ?? '').trim();
     const kunyeStatus = normalizeKunyeStatusFilter(url.searchParams.get('kunye_status'));
     const fazNoRaw = String(url.searchParams.get('faz_no') ?? '').trim();
     const fazNo = parseFazNoFilter(fazNoRaw);
@@ -174,7 +175,7 @@ export async function GET(request: Request) {
     const visibleCustomerIds = visible.ids;
     if (visibleCustomerIds?.length === 0) return NextResponse.json({ rows: [], total: 0, page, pageSize });
 
-    const needsClientFiltering = Boolean(kasaFirmasi || kunyeStatus);
+    const needsClientFiltering = Boolean(kasaFirmasi || kunyeStatus || posTeblig);
     const shouldReturnAllLiteRows = (lite && includeAll) || needsClientFiltering || includeReportOnly;
     // Synthetic partner rows must be merged and scoped BEFORE pagination.
     // Appending every partner to an already paginated page repeats records and
@@ -212,7 +213,7 @@ export async function GET(request: Request) {
     if (ids.length > 0) {
       const [{ data: kunyeler, error: kunyeErr }, { data: customerMeta, error: customerMetaError }] = await Promise.all([
         admin.from('v_musteri_kunye_status').select('*').in('musteri_id', ids),
-        admin.from('musteriler').select('id,owner_user_id,customer_type,pipeline_policy,integration_type_key,is_kolu').in('id', ids),
+        admin.from('musteriler').select('id,owner_user_id,customer_type,pipeline_policy,integration_type_key,is_kolu,pos_teblig').in('id', ids),
       ]);
 
       if (!kunyeErr || !/relation .* does not exist/i.test(kunyeErr.message)) {
@@ -230,6 +231,7 @@ export async function GET(request: Request) {
         customer_type: customerMeta.customer_type ?? 'standard',
         pipeline_policy: customerMeta.pipeline_policy ?? 'phase_required',
         is_kolu: customerMeta.is_kolu ?? null,
+        pos_teblig: customerMeta.pos_teblig ?? null,
         entegrasyon_tipi: effectiveIntegration({ integration_type_key: customerMeta.integration_type_key, entegrasyon_tipi: row.entegrasyon_tipi }),
       };
       if (isReportOnlyCustomer(row)) {
@@ -276,6 +278,10 @@ export async function GET(request: Request) {
     if (kasaFirmasi) {
       const kasaNeedle = normalizeSearchText(kasaFirmasi);
       enriched = enriched.filter((row: any) => normalizeSearchText(row.kasa_firmasi).includes(kasaNeedle));
+    }
+
+    if (posTeblig) {
+      enriched = enriched.filter((row: any) => (posTeblig === 'none' ? !row.pos_teblig : row.pos_teblig === posTeblig));
     }
 
     if (kunyeStatus) {

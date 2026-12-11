@@ -95,6 +95,8 @@ const customerDims = (alias = 'm'): Record<string, DimensionDef> => ({
   /** Geriye uyum: eski anahtar; department ile aynı ifade. */
   business_line: { label: 'İş kolu', sql: `coalesce(nullif(trim(${alias}.is_kolu), ''), '—')`, type: 'string', group: 'Müşteri', options: DEPARTMENTS },
   customer_type: { label: 'Müşteri tipi', sql: `${alias}.customer_type`, type: 'string', group: 'Müşteri' },
+  /** EFT-POS / 507 = musteriler.pos_teblig (migration 061), firm-level. */
+  pos_teblig: { label: 'EFT-POS / 507', sql: `case ${alias}.pos_teblig when 'eft_pos' then 'EFT-POS' when 'vuk507' then '507' when 'both' then 'EFT-POS + 507' else 'Seçilmedi' end`, type: 'string', group: 'Müşteri', options: ['EFT-POS', '507', 'EFT-POS + 507', 'Seçilmedi'] },
 });
 
 const SALES: DatasetDef = {

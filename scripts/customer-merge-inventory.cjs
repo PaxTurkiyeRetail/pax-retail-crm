@@ -21,7 +21,7 @@ async function inventory(client) {
   try {
     const identity = await client.query('select current_database() as database, current_user as db_user, inet_server_addr()::text as server_address, inet_server_port() as server_port');
     const names = [...new Set(pairs.flat())];
-    const customers = await client.query('select id::text, musteri, sorumlu, customer_type from public.musteriler where musteri = any($1::text[]) order by musteri, id', [names]);
+    const customers = await client.query('select id::text, musteri, sorumlu, customer_type, pos_teblig from public.musteriler where musteri = any($1::text[]) order by musteri, id', [names]);
     const fks = await client.query(`
       select con.conname, ns.nspname as schema_name, rel.relname as table_name,
              pg_get_constraintdef(con.oid) as definition, con.condeferrable, con.condeferred

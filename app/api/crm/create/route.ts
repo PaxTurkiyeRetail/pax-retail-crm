@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isPosTeblig } from '@/lib/pos-teblig';
 import { revalidatePath } from "next/cache";
 import { requirePermissionOrThrow, userHasPermission } from "@/lib/authz";
 import { tryRecordAuditEvent } from "@/lib/audit";
@@ -22,6 +23,7 @@ type Body = {
     customer_type?: string | null;
     pipeline_policy?: string | null;
     is_kolu?: string | null;
+    pos_teblig?: string | null;
     satici_etiketi?: string | null;
 };
 
@@ -72,6 +74,10 @@ export async function POST(req: Request) {
     // İş Kolu (Retail / Vertical / Bank): müşteri kartının zorunlu sınıflandırması.
     // Boş gelirse Retail varsayılır; raporlar iş kolu kırılımını bu alandan okur.
     const requestedIsKolu = String(body.is_kolu ?? '').trim() || 'Retail';
+
+    const requestedPos = String(body.pos_teblig ?? '').trim();
+    const posTeblig = requestedPos ? (isPosTeblig(requestedPos) ? requestedPos : undefined) : null;
+    if (posTeblig === undefined) return NextResponse.json({ message: 'Geçersiz EFT-POS / 507 değeri.' }, { status: 400 });
 
     let isKolu = 'Retail';
     try {
@@ -148,9 +154,9 @@ export async function POST(req: Request) {
     try {
         data = await withCustomerNameGuard(musteri, null, async (client) => {
             const result = await client.query<{ id: string }>(
-                `insert into public.musteriler (musteri, sektor, entegrasyon_tipi, integration_type_key, satis_olasiligi, sorumlu, owner_user_id, customer_type, pipeline_policy, is_kolu)
-                 values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id`,
-                [musteri, sektor, entegrasyon_tipi && legacyIntegrationValues.has(entegrasyon_tipi) ? entegrasyon_tipi : null, entegrasyon_tipi, satis_olasiligi, sorumlu, ownerUserId, customerType, pipelinePolicy, isKolu],
+                `insert into public.musteriler (musteri, sektor, entegrasyon_tipi, integration_type_key, satis_olasiligi, sorumlu, owner_user_id, customer_type, pipeline_policy, is_kolu, pos_teblig)
+                 values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning id`,
+                [musteri, sektor, entegrasyon_tipi && legacyIntegrationValues.has(entegrasyon_tipi) ? entegrasyon_tipi : null, entegrasyon_tipi, satis_olasiligi, sorumlu, ownerUserId, customerType, pipelinePolicy, isKolu, posTeblig],
             );
             return result.rows[0];
         });
@@ -170,7 +176,7 @@ export async function POST(req: Request) {
         if (kunyeError) console.warn('[crm/create] satici_etiketi yazılamadı:', kunyeError.message);
     }
 
-    await tryRecordAuditEvent({ actorId: me.id, actorEmail: me.email, action: 'customer.created', resourceType: 'customer', resourceId: String(data?.id), after: { musteri, sektor, entegrasyon_tipi, satis_olasiligi, sorumlu, owner_user_id: ownerUserId, customer_type: customerType, pipeline_policy: pipelinePolicy, is_kolu: isKolu } });
+    await tryRecordAuditEvent({ actorId: me.id, actorEmail: me.email, action: 'customer.created', resourceType: 'customer', resourceId: String(data?.id), after: { musteri, sektor, entegrasyon_tipi, satis_olasiligi, sorumlu, owner_user_id: ownerUserId, customer_type: customerType, pipeline_policy: pipelinePolicy, is_kolu: isKolu, pos_teblig: posTeblig } });
     revalidatePath('/crm/customers');
     return NextResponse.json({ ok: true, id: data?.id });
 }

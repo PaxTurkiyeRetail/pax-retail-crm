@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { applySalePosKindToFirm } from '@/lib/pos-teblig-server';
 import { saleGmuFromQuote } from '@/lib/quotes/gmu';
 import { parseContractFields } from '@/lib/sales/contract';
 import { db } from '@/lib/db';
@@ -171,6 +172,7 @@ ${closeNoteBlock}` : closeNoteBlock;
         .maybeSingle();
       if (saleError) return NextResponse.json({ message: `Satış kaydı oluşturulamadı: ${saleError.message}` }, { status: 400 });
       saleId = String((sale as any)?.id ?? '') || null;
+      if (saleId) await applySalePosKindToFirm(saleId);
       // Girilen alanlar yazılır; boş gelenler satıştaki mevcut değeri ezmez.
       if (saleId) {
         await db.query(

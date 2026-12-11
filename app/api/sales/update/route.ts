@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 import { NextResponse } from 'next/server';
+import { applySalePosKindToFirm } from '@/lib/pos-teblig-server';
 import { revalidatePath } from 'next/cache';
 import { requirePermissionOrThrow, userHasPermission } from '@/lib/authz';
 import { tryRecordAuditEvent } from '@/lib/audit';
@@ -210,6 +211,7 @@ export async function POST(request: Request) {
 
     const { error } = await admin.from('crm_sales').update(payload).eq('id', saleId);
     if (error) return NextResponse.json({ message: error.message }, { status: 400 });
+    if ((payload as any).pos_kind) await applySalePosKindToFirm(saleId);
     // Teklife bağlı satışta kalem adetleri teklifin ölçeklenmesiyle aynı oranda güncellenir (030).
     if (quoteId && body.device_count != null && deviceCount !== Number((sale as any).device_count ?? 0)) {
       await rescaleSaleItems(saleId, deviceCount).catch(() => undefined);

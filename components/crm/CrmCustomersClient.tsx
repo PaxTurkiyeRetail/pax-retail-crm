@@ -23,6 +23,7 @@ import { presentKunyeStatus } from '@/lib/kunye';
 import { customerStatusTone, deriveCustomerSegmentation, managementTypeTone } from '@/lib/customer-segmentation';
 import { appToast } from '@/lib/app-toast';
 import { normalizePageSize, PAGE_SIZE_OPTIONS } from '@/lib/ui-pagination';
+import { POS_TEBLIG_OPTIONS, posTebligLabel } from '@/lib/pos-teblig';
 
 type CrmRow = {
   musteri_id: string;
@@ -44,6 +45,7 @@ type CrmRow = {
   customer_type?: string | null;
   pipeline_policy?: string | null;
   is_kolu?: string | null;
+  pos_teblig?: string | null;
 };
 
 type Me = { id: string; email: string; full_name: string | null; role: string; permissions?: string[] };
@@ -97,7 +99,7 @@ const PHASE_BUCKET_OPTIONS: FilterOption[] = [
 ];
 
 /** FilterBar dışı sayfa filtreleri (merkezi şemada anahtar yok) — URL'de saklanır. */
-const EXTRA_FILTER_KEYS = ['sector', 'integration', 'kasa'] as const;
+const EXTRA_FILTER_KEYS = ['sector', 'integration', 'kasa', 'pos'] as const;
 type ExtraFilterKey = (typeof EXTRA_FILTER_KEYS)[number];
 
 const EMPTY_STATS: StatsPayload = {
@@ -260,6 +262,7 @@ export default function CrmCustomersClient({ ownerOptions, allowedDepartments }:
   const sectorFilter = extraFilter('sector');
   const integrationFilter = extraFilter('integration');
   const kasaFilter = extraFilter('kasa');
+  const posFilter = extraFilter('pos');
   const kunyeFilter = filters.status ?? '';
   const fazFilter = filters.phase ?? '';
 
@@ -288,6 +291,7 @@ export default function CrmCustomersClient({ ownerOptions, allowedDepartments }:
   const [integrationEnabled, setIntegrationEnabled] = useState(false);
   const [relationshipsLoading, setRelationshipsLoading] = useState(false);
   const [isKolu, setIsKolu] = useState('Retail');
+  const [newPosTeblig, setNewPosTeblig] = useState('');
   // Hunter / Farmer: yeni müşteri her zaman Hunter olarak açılır (Çağdaş Bey, 07.09);
   // Farmer'a geçiş künyeden yapılır.
   const [pipelinePolicy, setPipelinePolicy] = useState('phase_required');
@@ -305,7 +309,7 @@ export default function CrmCustomersClient({ ownerOptions, allowedDepartments }:
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedQ, ownerFilter, departmentFilter, sectorFilter, integrationFilter, kasaFilter, kunyeFilter, fazFilter, pageSize]);
+  }, [debouncedQ, ownerFilter, departmentFilter, sectorFilter, integrationFilter, kasaFilter, posFilter, kunyeFilter, fazFilter, pageSize]);
 
   /** list + stats aynı filtre parametreleri (sayılar tutarlı). */
   function buildFilterParams(params: URLSearchParams) {
@@ -316,6 +320,7 @@ export default function CrmCustomersClient({ ownerOptions, allowedDepartments }:
     if (sectorFilter) params.set('sector', sectorFilter);
     if (integrationFilter) params.set('integration', integrationFilter);
     if (kasaFilter) params.set('kasa_firmasi', kasaFilter);
+    if (posFilter) params.set('pos_teblig', posFilter);
     if (kunyeFilter) params.set('kunye_status', kunyeFilter);
     if (fazFilter) params.set('faz_no', fazFilter);
     return params;
@@ -385,7 +390,7 @@ export default function CrmCustomersClient({ ownerOptions, allowedDepartments }:
 
   useEffect(() => {
     void Promise.all([loadStats(), loadRows(page)]);
-  }, [page, debouncedQ, ownerFilter, departmentFilter, sectorFilter, integrationFilter, kasaFilter, kunyeFilter, fazFilter, pageSize]);
+  }, [page, debouncedQ, ownerFilter, departmentFilter, sectorFilter, integrationFilter, kasaFilter, posFilter, kunyeFilter, fazFilter, pageSize]);
 
   const sectorOptions = useMemo(
     () =>
@@ -440,6 +445,7 @@ export default function CrmCustomersClient({ ownerOptions, allowedDepartments }:
     setPartnerSubtype('Entegrasyon Firması');
     setIntegrationEnabled(false);
     setIsKolu('Retail');
+    setNewPosTeblig('');
     setPipelinePolicy('phase_required');
   };
 
@@ -491,6 +497,7 @@ export default function CrmCustomersClient({ ownerOptions, allowedDepartments }:
     setMsg(null);
     if (!musteri.trim()) return setMsg('Müşteri adı zorunlu.');
     if (!sorumlu.trim()) return setMsg('Sorumlu seçmek zorunlu.');
+    if (mode === 'create' && !newPosTeblig && !/bank/i.test(isKolu)) return setMsg('EFT-POS / 507 seçimi zorunlu.');
     if (canManageClassification && !hasCustomerRole && !hasBusinessPartnerRole) {
       return setMsg('Firma en az bir role sahip olmalıdır: Müşteri veya İş Ortağı.');
     }
@@ -513,6 +520,7 @@ export default function CrmCustomersClient({ ownerOptions, allowedDepartments }:
       };
       // Yeni müşteri her zaman Hunter açılır; etiket sadece künyeden değişir (08.09 kararı).
       if (mode === 'create') body.satici_etiketi = 'Hunter';
+      if (mode === 'create' && newPosTeblig) body.pos_teblig = newPosTeblig;
       if (mode === 'edit') body.musteriId = editingId;
 
       const res = await fetch(url, {
@@ -1015,7 +1023,7 @@ export default function CrmCustomersClient({ ownerOptions, allowedDepartments }:
             <section className="surface">
         <FilterBar config={filterConfig} allowedDepartments={allowedDepartments} showScope={false} prominentSearch
           actions={<button type="button" className="ghost row-btn" aria-expanded={showAdvanced} onClick={() => setShowAdvanced((prev) => !prev)}>
-            <Filter size={15} /> Firma özellikleri{[sectorFilter, integrationFilter, kasaFilter].filter(Boolean).length ? ` (${[sectorFilter, integrationFilter, kasaFilter].filter(Boolean).length})` : ''}
+            <Filter size={15} /> Firma özellikleri{[sectorFilter, integrationFilter, kasaFilter, posFilter].filter(Boolean).length ? ` (${[sectorFilter, integrationFilter, kasaFilter, posFilter].filter(Boolean).length})` : ''}
             <ChevronDown size={15} style={{ transform: showAdvanced ? 'rotate(180deg)' : undefined }} />
           </button>}
           extraFields={showAdvanced ? <>
@@ -1028,9 +1036,12 @@ export default function CrmCustomersClient({ ownerOptions, allowedDepartments }:
             <FilterSelectField label="Kasa firması" value={kasaFilter} onChange={(value) => setExtraFilter('kasa', value)}>
               <option value="">Tüm kasa firmaları</option>{kasaOptions.map((name) => <option key={name} value={name}>{name}</option>)}
             </FilterSelectField>
+            <FilterSelectField label="EFT-POS / 507" value={posFilter} onChange={(value) => setExtraFilter('pos', value)}>
+              <option value="">Tümü</option>{POS_TEBLIG_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}<option value="none">Seçilmedi</option>
+            </FilterSelectField>
           </> : undefined} />
-        {[sectorFilter, integrationFilter, kasaFilter].some(Boolean) ? <div className="customer-filter-tokens">
-          {([['sector', 'Sektör', sectorFilter], ['integration', 'Entegrasyon', integrationFilter], ['kasa', 'Kasa', kasaFilter]] as const).filter((item) => item[2]).map(([key, label, value]) =>
+        {[sectorFilter, integrationFilter, kasaFilter, posFilter].some(Boolean) ? <div className="customer-filter-tokens">
+          {([['sector', 'Sektör', sectorFilter], ['integration', 'Entegrasyon', integrationFilter], ['kasa', 'Kasa', kasaFilter], ['pos', 'EFT-POS / 507', posFilter === 'none' ? 'Seçilmedi' : posTebligLabel(posFilter)]] as const).filter((item) => item[2]).map(([key, label, value]) =>
             <button key={key} type="button" className="token" onClick={() => setExtraFilter(key, '')} aria-label={`${label}: ${value} filtresini kaldır`}>{label}: {value} ×</button>)}
         </div> : null}
 
@@ -1083,6 +1094,7 @@ export default function CrmCustomersClient({ ownerOptions, allowedDepartments }:
                 <th>Sektör</th>
                 <th>Account</th>
                 <th>Kasa Firması</th>
+                <th>EFT-POS / 507</th>
                 <th className="kunye-column">Künye</th>
                 <th>Entegrasyon</th>
                 <th style={{ width: 96 }}>İşlem</th>
@@ -1131,6 +1143,7 @@ export default function CrmCustomersClient({ ownerOptions, allowedDepartments }:
                   <td className="ct-cell" title={r.sektor ?? undefined}>{r.sektor ?? '—'}</td>
                   <td className="ct-cell" style={{ whiteSpace: 'nowrap' }} title={r.sorumlu ?? undefined}>{r.sorumlu ?? '—'}</td>
                   <td className="ct-cell" title={r.kasa_firmasi ?? undefined}>{r.kasa_firmasi ?? '—'}</td>
+                  <td className="ct-cell">{r.pos_teblig ? <span className="pill">{posTebligLabel(r.pos_teblig)}</span> : <span style={{ color: 'var(--muted)' }}>—</span>}</td>
                   <td className="kunye-column">
                     {r.report_only ? (
                       <span className="pill kunye-pill" style={{ background: 'var(--chip-gray-bg)', color: 'var(--chip-gray-color)', border: '1px solid var(--chip-gray-bd)' }}>
@@ -1149,10 +1162,10 @@ export default function CrmCustomersClient({ ownerOptions, allowedDepartments }:
                 </tr>
               ))}
               {!loading && !visibleRows.length ? (
-                <tr><td colSpan={8} className="muted" style={{ padding: 18 }}>Kayıt bulunamadı.</td></tr>
+                <tr><td colSpan={9} className="muted" style={{ padding: 18 }}>Kayıt bulunamadı.</td></tr>
               ) : null}
               {loading ? (
-                <tr><td colSpan={8} className="muted" style={{ padding: 18 }}>Yükleniyor...</td></tr>
+                <tr><td colSpan={9} className="muted" style={{ padding: 18 }}>Yükleniyor...</td></tr>
               ) : null}
             </tbody>
           </table>
@@ -1220,6 +1233,16 @@ export default function CrmCustomersClient({ ownerOptions, allowedDepartments }:
                   ))}
                 </select>
               </label>
+
+              {mode === 'create' ? (
+                <label className="field">
+                  <span className="label">EFT-POS / 507{/bank/i.test(isKolu) ? '' : ' *'}</span>
+                  <select className="select" value={newPosTeblig} onChange={(e) => setNewPosTeblig(e.target.value)}>
+                    <option value="">Seçiniz</option>
+                    {POS_TEBLIG_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                </label>
+              ) : null}
 
               <label className="field">
                 <span className="label">Sorumlusu</span>

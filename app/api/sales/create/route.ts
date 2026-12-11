@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 import { NextResponse } from 'next/server';
+import { applySalePosKindToFirm } from '@/lib/pos-teblig-server';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { requirePermissionOrThrow, userHasPermission } from '@/lib/authz';
@@ -107,6 +108,7 @@ export async function POST(request: Request) {
                 pos_kind = $6, gmu_unit_price = $7, gmu_currency = $8, gmu_start_date = $9::date, gmu_term_years = $10 where id = $1`,
         [result.id, contract.billing_start_date, contract.contract_no, contract.contract_months, contract.contract_ended_on, posKind, gmuPrice, gmuCurrency, gmuStart, gmuTerm],
       );
+      if (posKind) await applySalePosKindToFirm(result.id);
     }
 
     await tryRecordAuditEvent({

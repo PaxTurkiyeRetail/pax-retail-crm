@@ -54,6 +54,7 @@ export async function GET(request: Request) {
     const sector = String(url.searchParams.get('sector') ?? '').trim();
     const integration = String(url.searchParams.get('integration') ?? '').trim();
     const kasaFirmasi = String(url.searchParams.get('kasa_firmasi') ?? '').trim();
+    const posTeblig = String(url.searchParams.get('pos_teblig') ?? '').trim();
     const kunyeStatus = normalizeKunyeStatusFilter(url.searchParams.get('kunye_status'));
     const fazNoRaw = String(url.searchParams.get('faz_no') ?? '').trim();
     const fazNo = parseFazNoFilter(fazNoRaw);
@@ -84,10 +85,11 @@ export async function GET(request: Request) {
     const ids = baseRows.map((row: any) => String(row.musteri_id ?? '').trim()).filter(Boolean);
     // Entegrasyon: liste ile aynı kaynak (musteriler.integration_type_key, yoksa view değeri).
     const integrationMeta = ids.length
-      ? await fetchAllByCustomerIds<any>(admin, 'musteriler', 'id,integration_type_key,customer_type', ids, undefined, { idColumn: 'id' })
+      ? await fetchAllByCustomerIds<any>(admin, 'musteriler', 'id,integration_type_key,customer_type,pos_teblig', ids, undefined, { idColumn: 'id' })
       : [];
     const integrationMap = new Map(integrationMeta.map((row: any) => [String(row.id), row.integration_type_key]));
     const customerTypeMap = new Map(integrationMeta.map((row: any) => [String(row.id), row.customer_type]));
+    const posMap = new Map(integrationMeta.map((row: any) => [String(row.id), row.pos_teblig ?? null]));
     const kunyeler = ids.length
       ? await fetchAllByCustomerIds<any>(
           admin,
@@ -123,6 +125,13 @@ export async function GET(request: Request) {
         row.entegrasyon_tipi,
         phaseSearchText(row.aktif_faz_no),
       ].some((value) => normalizeSearchText(value).includes(needle)));
+    }
+
+    if (posTeblig) {
+      enriched = enriched.filter((row: any) => {
+        const v = posMap.get(String(row.musteri_id)) ?? null;
+        return posTeblig === 'none' ? !v : v === posTeblig;
+      });
     }
 
     if (kasaFirmasi) {
