@@ -36,10 +36,13 @@ export default function PosTebligBoardClient() {
     })();
   }, []);
 
+  const [kind, setKind] = useState<'all' | 'customer' | 'partner'>('all');
   const filtered = useMemo(() => {
     const s = q.trim().toLocaleLowerCase('tr');
-    return s ? items.filter((i) => `${i.musteri ?? ''} ${i.sorumlu ?? ''}`.toLocaleLowerCase('tr').includes(s)) : items;
-  }, [items, q]);
+    return items.filter((i) =>
+      (kind === 'all' || (kind === 'partner') === i.partner) &&
+      (!s || `${i.musteri ?? ''} ${i.sorumlu ?? ''}`.toLocaleLowerCase('tr').includes(s)));
+  }, [items, q, kind]);
 
   const move = async (id: string, value: string) => {
     const item = items.find((i) => i.id === id);
@@ -84,6 +87,31 @@ export default function PosTebligBoardClient() {
           style={{ marginLeft: 'auto', minWidth: 240, padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1' }}
         />
       </div>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+        {([['all', 'Tümü'], ['customer', 'Müşteri'], ['partner', 'İş Ortağı']] as const).map(([k, l]) => (
+          <button key={k} type="button" onClick={() => setKind(k)}
+            style={{ padding: '6px 12px', borderRadius: 999, border: '1px solid #cbd5e1', fontWeight: 700, cursor: 'pointer',
+              background: kind === k ? '#0f172a' : '#fff', color: kind === k ? '#fff' : '#0f172a' }}>
+            {l} ({items.filter((i) => k === 'all' || (k === 'partner') === i.partner).length})
+          </button>
+        ))}
+      </div>
+      {q.trim() ? (
+        <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 10, background: '#f8fafc', display: 'grid', gap: 4, maxHeight: 220, overflowY: 'auto' }}>
+          <b>Arama sonucu: {filtered.length} firma</b>
+          {filtered.slice(0, 50).map((i) => {
+            const col = COLUMNS.find((c) => c.key === (i.pos_teblig ?? '')) ?? COLUMNS[0];
+            return (
+              <div key={i.id} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+                <span style={{ minWidth: 110, fontWeight: 800, color: col.tone }}>→ {col.label}</span>
+                <span style={{ fontWeight: 700 }}>{i.musteri}</span>
+                {i.partner ? <span style={{ fontSize: 10, opacity: 0.7 }}>İŞ ORTAĞI</span> : null}
+                <span style={{ fontSize: 11, opacity: 0.6 }}>{i.manual ? 'elle' : i.derived ? 'otomatik' : ''}</span>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
       {msg ? <div style={{ color: '#b91c1c', fontWeight: 700 }}>{msg}</div> : null}
       {loading ? <div>Yükleniyor…</div> : (
         <div style={{ display: 'grid', gridTemplateColumns: `repeat(${COLUMNS.length}, minmax(220px, 1fr))`, gap: 12, alignItems: 'start' }}>
