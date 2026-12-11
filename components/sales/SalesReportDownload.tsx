@@ -32,9 +32,11 @@ type Props = {
   canSeeAll: boolean;
   /** Ana ekranın buton stili (hero içinde açık zemin). */
   buttonStyle: CSSProperties;
+  /** Sayfada seçili dönem (YYYY veya YYYY-MM); verilirse pencere bu dönemle açılır. */
+  pagePeriod?: string | null;
 };
 
-export default function SalesReportDownload({ kind, owners, canSeeAll, buttonStyle }: Props) {
+export default function SalesReportDownload({ kind, owners, canSeeAll, buttonStyle, pagePeriod }: Props) {
   const todayKey = useMemo(() => istanbulDayKey(new Date()), []);
   const periods = useMemo(() => periodOptions(todayKey), [todayKey]);
   const ownerOptions = useMemo(() => ownerChoices(SALES_TEAM, owners), [owners]);
@@ -73,7 +75,10 @@ export default function SalesReportDownload({ kind, owners, canSeeAll, buttonSty
     <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
       <button
         type="button"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          if (!open && pagePeriod && periods.some((p) => p.key === pagePeriod)) setPeriodKey(pagePeriod);
+          setOpen((value) => !value);
+        }}
         style={{ ...buttonStyle, border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 14 }}
         aria-expanded={open}
       >
