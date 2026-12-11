@@ -219,7 +219,7 @@ export default function EntegrasyonRaporuClient() {
       <div className="pax-card" style={{ padding: 20, marginBottom: 16 }}>
         <h1 style={{ margin: 0, fontSize: 20 }}>KasaPOS Entegrasyon Raporu</h1>
         <p style={{ margin: '6px 0 0', color: 'var(--text-3)', fontSize: 13 }}>
-          Entegrasyon süreci açık müşteri/iş ortakları ile EFT-POS / 507 seçili firmaların aktif fazı ve son aktivite notu.
+          Entegrasyon süreci açık müşterilerin ve iş ortaklarının EFT-POS / 507 durumu, aktif fazı ve son aktivite notu.
         </p>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
           {POS_FILTERS.map((f) => {

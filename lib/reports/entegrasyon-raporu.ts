@@ -71,24 +71,7 @@ export async function buildEntegrasyonRaporu(options?: { isKolu?: string; allowe
         order by pe_1.created_at desc
         limit 1
       ) pe on true
-      union all
-      -- EFT-POS / 507 firms outside the integration view (not Bank): their current phase + last note.
-      select
-        m.id::text, m.musteri, m.is_kolu, k.mevcut_pos_sayisi,
-        case when m.customer_type = 'business_partner' then 'İş Ortağı' else 'Müşteri' end,
-        v.aktif_faz_no, v.aktif_faz_adi, false,
-        pe.notlar, pe.created_at, m.pos_teblig, false
-      from public.musteriler m
-      left join public.vw_crm_musteriler v on v.musteri_id = m.id
-      left join public.musteri_kunye_v2 k on k.musteri_id = m.id
-      left join lateral (
-        select pe_1.notlar, pe_1.created_at from public.pipeline_eventleri pe_1
-        where pe_1.musteri_id = m.id order by pe_1.created_at desc limit 1
-      ) pe on true
-      where m.pos_teblig is not null
-        and coalesce(m.is_kolu, '') !~* 'bank'
-        and not exists (select 1 from public.crm_entegrasyon_durumu d2 where d2.customer_id = m.id)
-      order by 2 asc
+      order by d.musteri asc
     `,
   );
 
