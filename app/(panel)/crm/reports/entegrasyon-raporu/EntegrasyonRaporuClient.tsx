@@ -65,6 +65,11 @@ type Payload = {
 };
 
 const NO_ACCOUNT = 'Atanmamış';
+// URL'deki owner değeri yalnız [A-Za-z0-9_-] kabul ediyor (lib/filters/schema.ts): isimden ASCII anahtar üret.
+const amKey = (name: string | null) => trFold(name ?? NO_ACCOUNT)
+  .replace(/ı/g, 'i').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ş/g, 's').replace(/ö/g, 'o').replace(/ç/g, 'c')
+  .normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 64) || 'x';
 const EMPTY: Payload = { filters: { isKolu: '' }, summary: { total: 0 }, rows: [], isKoluOptions: [] };
 
 function xlsxEscape(value: unknown) {
@@ -155,7 +160,7 @@ export default function EntegrasyonRaporuClient() {
   const ownerOptions = useMemo(
     () => [...new Set(data.rows.map((r) => r.accountManager ?? NO_ACCOUNT))]
       .sort((a, b) => (a === NO_ACCOUNT ? 1 : b === NO_ACCOUNT ? -1 : a.localeCompare(b, 'tr')))
-      .map((m) => ({ value: m, label: m })),
+      .map((m) => ({ value: amKey(m), label: m })),
     [data.rows],
   );
   // Ayrı "model" filtre anahtarı yok: 'status' alanı "Model" etiketiyle kullanılır.
@@ -194,7 +199,7 @@ export default function EntegrasyonRaporuClient() {
     return data.rows
       .filter((r) => !phase || (r.aktifFazNo != null && r.aktifFazNo >= phase.min && r.aktifFazNo <= phase.max))
       .filter((r) => !values.status || r.entegrasyonModeli === values.status)
-      .filter((r) => !values.owner || (r.accountManager ?? NO_ACCOUNT) === values.owner)
+      .filter((r) => !values.owner || amKey(r.accountManager) === values.owner)
       .filter((r) => !q || trFold(`${r.musteri} ${r.accountManager ?? ''} ${r.sonNot ?? ''}`).includes(q));
   }, [data.rows, values.phase, values.status, values.owner, values.q]);
 
