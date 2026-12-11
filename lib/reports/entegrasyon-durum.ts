@@ -1,8 +1,8 @@
 // Entegrasyon durumu — yönetici sorusu: "canlıya çıktı mı, test satışı yapıldı mı, entegrasyon tamamlandı mı?"
 // Tek kaynak: aktif faz (crm_entegrasyon_durumu) + KasaPOS hizmet faturası (faturalı cihaz = sahada canlı satış).
-// İş ortağı fazları: 1-6 geliştirme, 7-8 SIT / uçtan uca test, 9 kontrollü pilot (test satışı),
+// İş ortağı fazları: 1-6 geliştirme, 7 SIT, 8+ uçtan uca test / pilot (test satışı yapıldı),
 // 10 entegrasyon tamamlandı, 11+ yaygınlaştırma (canlı). Son müşteri: 1-12 satış / POC hazırlığı,
-// 13 uçtan uca test, 14-23 sözleşme → kurulum → eğitim, 24+ rollout (canlı).
+// 13+ uçtan uca test (test satışı yapıldı), 24+ rollout (canlı).
 
 export const DURUM_STAGES = [
   { key: 'baslamadi', label: 'Başlamadı' },
@@ -38,9 +38,9 @@ export function computeDurum({ isOrtagi, fazNo, tamamlandiFlag, faturaliCihaz }:
   const f = fazNo ?? 0;
   let durum: DurumKey;
   if (isOrtagi) {
-    durum = f >= 11 ? 'canli' : f >= 10 ? 'tamamlandi' : f >= 9 ? 'pilot' : f >= 7 ? 'test' : f >= 1 ? 'gelistirme' : 'baslamadi';
+    durum = f >= 11 ? 'canli' : f >= 10 ? 'tamamlandi' : f >= 8 ? 'pilot' : f >= 7 ? 'test' : f >= 1 ? 'gelistirme' : 'baslamadi';
   } else {
-    durum = f >= 24 ? 'canli' : f >= 14 ? 'pilot' : f >= 13 ? 'test' : f >= 1 ? 'gelistirme' : 'baslamadi';
+    durum = f >= 24 ? 'canli' : f >= 13 ? 'pilot' : f >= 1 ? 'gelistirme' : 'baslamadi';
   }
   if (faturali) durum = 'canli';
   const canli = durum === 'canli';
