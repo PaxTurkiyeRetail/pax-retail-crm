@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { POS_TEBLIG_OPTIONS } from '@/lib/pos-teblig';
 
-type Item = { id: string; musteri: string | null; sorumlu: string | null; pos_teblig: string | null; partner: boolean };
+// pos_teblig = effective column: manual choice, else derived live from activities/quotes/sales.
+type Item = { id: string; musteri: string | null; sorumlu: string | null; pos_teblig: string | null; manual: string | null; derived: string | null; partner: boolean };
 
 const COLUMNS = [
   { key: '', label: 'Seçilmedi', tone: '#ef4444' },
@@ -43,8 +44,8 @@ export default function PosTebligBoardClient() {
   const move = async (id: string, value: string) => {
     const item = items.find((i) => i.id === id);
     if (!item || (item.pos_teblig ?? '') === value) return;
-    const prev = item.pos_teblig;
-    setItems((list) => list.map((i) => (i.id === id ? { ...i, pos_teblig: value || null } : i)));
+    const prev = item;
+    setItems((list) => list.map((i) => (i.id === id ? { ...i, manual: value || null, pos_teblig: value || null } : i)));
     setBusy((s) => new Set(s).add(id));
     setMsg('');
     try {
@@ -56,7 +57,7 @@ export default function PosTebligBoardClient() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.message || 'Kaydedilemedi.');
     } catch (err) {
-      setItems((list) => list.map((i) => (i.id === id ? { ...i, pos_teblig: prev } : i)));
+      setItems((list) => list.map((i) => (i.id === id ? prev : i)));
       setMsg(`${item.musteri ?? 'Firma'}: ${err instanceof Error ? err.message : 'Kaydedilemedi.'}`);
     } finally {
       setBusy((s) => { const n = new Set(s); n.delete(id); return n; });
@@ -75,7 +76,7 @@ export default function PosTebligBoardClient() {
     <div className="pax-page-container" style={{ display: 'grid', gap: 14 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <h1 style={{ margin: 0 }}>EFT-POS / 507</h1>
-        <span style={{ opacity: 0.7 }}>Firmayı tutup ilgili kolona bırak. {items.length} firma.</span>
+        <span style={{ opacity: 0.7 }}>Müşteri + iş ortağı (banka hariç). Kolon son veriye göre otomatik (OTO); tutup bırakınca elle sabitlenir. {items.length} firma.</span>
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -129,6 +130,7 @@ export default function PosTebligBoardClient() {
                         {i.musteri || '—'}
                       </Link>
                       {i.partner ? <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 800, padding: '1px 5px', borderRadius: 6, background: '#e0e7ff', color: '#3730a3' }}>İŞ ORTAĞI</span> : null}
+                      {!i.manual && i.derived ? <span title="Aktivite/teklif/satış verisinden otomatik" style={{ marginLeft: 6, fontSize: 10, fontWeight: 800, padding: '1px 5px', borderRadius: 6, background: '#e0f2fe', color: '#075985' }}>OTO</span> : null}
                       {i.sorumlu ? <div style={{ opacity: 0.65, fontSize: 12 }}>{i.sorumlu}</div> : null}
                     </div>
                   ))}
