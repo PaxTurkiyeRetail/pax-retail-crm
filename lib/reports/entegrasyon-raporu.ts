@@ -25,6 +25,7 @@ export type EntegrasyonRaporuRow = {
   sonNot: string | null;
   sonEventTarihi: string | null;
   posTeblig: string | null;
+  accountManager: string | null;
   inIntegration: boolean;
   /** Son faturalı aydaki KasaPOS cihaz adedi (Hizmet Faturaları). 0 = hiç faturalanmadı. */
   faturaliCihaz: number;
@@ -70,6 +71,7 @@ export async function buildEntegrasyonRaporu(options?: { isKolu?: string; allowe
         pe.notlar as son_not,
         pe.created_at as son_event_tarihi,
         m.pos_teblig,
+        m.sorumlu as account_manager,
         d.is_ortagi_rolu,
         fa.adet as faturali_cihaz,
         fa.ay as son_fatura_ayi,
@@ -135,6 +137,7 @@ export async function buildEntegrasyonRaporu(options?: { isKolu?: string; allowe
       sonNot: cleanText(row.son_not),
       sonEventTarihi: row.son_event_tarihi ? new Date(row.son_event_tarihi).toISOString() : null,
       posTeblig: cleanText(row.pos_teblig),
+      accountManager: cleanText(row.account_manager),
       inIntegration: row.in_integration === true,
       faturaliCihaz,
       sonFaturaAyi: row.son_fatura_ayi ? new Date(row.son_fatura_ayi).toISOString().slice(0, 7) : null,

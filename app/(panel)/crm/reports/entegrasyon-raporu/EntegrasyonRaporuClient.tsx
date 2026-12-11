@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FilterBar } from '@/components/filters/FilterBar';
@@ -47,6 +47,7 @@ type Row = {
   sonNot: string | null;
   sonEventTarihi: string | null;
   posTeblig: string | null;
+  accountManager: string | null;
   inIntegration: boolean;
   faturaliCihaz: number;
   sonFaturaAyi: string | null;
@@ -63,6 +64,7 @@ type Payload = {
   allowedDepartments?: string[] | null;
 };
 
+const NO_ACCOUNT = 'Atanmamış';
 const EMPTY: Payload = { filters: { isKolu: '' }, summary: { total: 0 }, rows: [], isKoluOptions: [] };
 
 function xlsxEscape(value: unknown) {
@@ -150,12 +152,18 @@ export default function EntegrasyonRaporuClient() {
       .sort((a, b) => a.localeCompare(b, 'tr')).map((m) => ({ value: m, label: m })),
     [data.rows],
   );
+  const ownerOptions = useMemo(
+    () => [...new Set(data.rows.map((r) => r.accountManager ?? NO_ACCOUNT))]
+      .sort((a, b) => (a === NO_ACCOUNT ? 1 : b === NO_ACCOUNT ? -1 : a.localeCompare(b, 'tr')))
+      .map((m) => ({ value: m, label: m })),
+    [data.rows],
+  );
   // Ayrı "model" filtre anahtarı yok: 'status' alanı "Model" etiketiyle kullanılır.
   const filterConfig = useMemo<PageFilterConfig>(() => ({
-    keys: ['department', 'phase', 'status', 'q'],
-    labels: { status: 'Model' },
-    options: { phase: phaseOptions, status: modelOptions },
-  }), [phaseOptions, modelOptions]);
+    keys: ['department', 'owner', 'phase', 'status', 'q'],
+    labels: { status: 'Model', owner: 'Account Manager' },
+    options: { phase: phaseOptions, status: modelOptions, owner: ownerOptions },
+  }), [phaseOptions, modelOptions, ownerOptions]);
   const { values } = useUrlFilters(filterConfig, { allowedDepartments });
   const isKolu = values.department ?? '';
 
@@ -186,8 +194,9 @@ export default function EntegrasyonRaporuClient() {
     return data.rows
       .filter((r) => !phase || (r.aktifFazNo != null && r.aktifFazNo >= phase.min && r.aktifFazNo <= phase.max))
       .filter((r) => !values.status || r.entegrasyonModeli === values.status)
-      .filter((r) => !q || trFold(`${r.musteri} ${r.sonNot ?? ''}`).includes(q));
-  }, [data.rows, values.phase, values.status, values.q]);
+      .filter((r) => !values.owner || (r.accountManager ?? NO_ACCOUNT) === values.owner)
+      .filter((r) => !q || trFold(`${r.musteri} ${r.accountManager ?? ''} ${r.sonNot ?? ''}`).includes(q));
+  }, [data.rows, values.phase, values.status, values.owner, values.q]);
 
   const posCounts = useMemo(() => {
     const c: Record<string, { total: number; done: number }> = {};
@@ -238,9 +247,10 @@ export default function EntegrasyonRaporuClient() {
   const exportExcel = useCallback(async () => {
     setExporting(true);
     try {
-      const header = ['Firma', 'Durum', 'Test Satışı', 'Entegrasyon Tamamlandı', 'Canlıda', 'Mevcut Pos Sayısı', 'Faturalı Cihaz (son ay)', 'Son Fatura Ayı', 'EFT-POS / 507', 'Entegrasyon Modeli', 'İş Kolu', 'Aktif Faz', 'Son Not', 'Son Not Tarihi'];
+      const header = ['Firma', 'Account Manager', 'Durum', 'Test Satışı', 'Entegrasyon Tamamlandı', 'Canlıda', 'Mevcut Pos Sayısı', 'Faturalı Cihaz (son ay)', 'Son Fatura Ayı', 'EFT-POS / 507', 'Entegrasyon Modeli', 'İş Kolu', 'Aktif Faz', 'Son Not', 'Son Not Tarihi'];
       const rows = sortedRows.map((row) => [
         row.musteri,
+        row.accountManager ?? '-',
         durumLabel(row.durum),
         row.testSatisi ? 'Evet' : 'Hayır',
         row.entegrasyonTamamlandi ? 'Evet' : 'Hayır',
@@ -403,6 +413,7 @@ export default function EntegrasyonRaporuClient() {
           <thead>
             <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--border-1, #e5e7eb)' }}>
               <th style={{ padding: '10px 14px' }}>Firma</th>
+              <th style={{ padding: '10px 14px', whiteSpace: 'nowrap' }}>Account Manager</th>
               <th style={{ padding: '10px 14px' }}>Durum</th>
               <th style={{ padding: '10px 8px', whiteSpace: 'nowrap', textAlign: 'center' }}>Test Satışı</th>
               <th style={{ padding: '10px 8px', whiteSpace: 'nowrap', textAlign: 'center' }}>Tamamlandı</th>
@@ -418,9 +429,9 @@ export default function EntegrasyonRaporuClient() {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={12} style={{ padding: 20, textAlign: 'center', color: 'var(--text-3)' }}>Yükleniyor…</td></tr>
+              <tr><td colSpan={13} style={{ padding: 20, textAlign: 'center', color: 'var(--text-3)' }}>Yükleniyor…</td></tr>
             ) : sortedRows.length === 0 ? (
-              <tr><td colSpan={12} style={{ padding: 20, textAlign: 'center', color: 'var(--text-3)' }}>Kayıt yok.</td></tr>
+              <tr><td colSpan={13} style={{ padding: 20, textAlign: 'center', color: 'var(--text-3)' }}>Kayıt yok.</td></tr>
             ) : sortedRows.map((row) => {
               // 16.09: eşik artık sunucuda hesaplanıyor (crm_entegrasyon_durumu, migration 037) —
               // iş ortağı vs son müşteri farklı fazlarda "tamamlandı" sayılıyor, tek sabit sayı
@@ -435,6 +446,7 @@ export default function EntegrasyonRaporuClient() {
                   }}
                 >
                   <td style={{ padding: '10px 14px', fontWeight: 600 }}>{row.musteri}</td>
+                  <td style={{ padding: '10px 14px', whiteSpace: 'nowrap', color: row.accountManager ? undefined : 'var(--text-3)' }}>{row.accountManager ?? '—'}</td>
                   <td style={{ padding: '10px 14px' }}>
                     <span style={{ fontSize: 12, fontWeight: 700, padding: '2px 8px', borderRadius: 8, whiteSpace: 'nowrap', background: DURUM_TONE[row.durum].bg, color: DURUM_TONE[row.durum].color }}>{durumLabel(row.durum)}</span>
                   </td>

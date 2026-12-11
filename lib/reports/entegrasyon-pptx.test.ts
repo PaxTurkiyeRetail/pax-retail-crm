@@ -8,7 +8,7 @@ function row(i: number, posTeblig: string | null, done = false) {
   return {
     customerId: String(i), musteri: `Firma ${i}`, isKolu: 'Retail', mevcutPosSayisi: null,
     entegrasyonModeli: 'İş Ortağı', aktifFazNo: (i % 12) + 1, aktifFazAdi: 'Test', entegrasyonTamamlandi: done,
-    sonNot: 'not & <özel>', sonEventTarihi: null, posTeblig, inIntegration: true,
+    sonNot: 'not & <özel>', sonEventTarihi: null, posTeblig, accountManager: 'Ali Veli', inIntegration: true,
     faturaliCihaz: done ? 5 : 0, sonFaturaAyi: done ? '2026-11' : null,
     durum: (done ? 'canli' : 'gelistirme') as 'canli' | 'gelistirme', testSatisi: done, canli: done,
   };
