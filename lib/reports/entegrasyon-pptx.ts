@@ -8,6 +8,7 @@
 import JSZip from 'jszip';
 import { duplicateSlideAfter, formatNumber, makeTextBox, pruneOrphanParts, removeSlide, sanitizePresentationPackage, truncate } from '@/lib/pptx/ooxml';
 import type { EntegrasyonRaporuRow } from '@/lib/reports/entegrasyon-raporu';
+import { DURUM_STAGES, type DurumKey } from '@/lib/reports/entegrasyon-durum';
 
 const W = 12192000;
 const H = 6858000;
@@ -138,12 +139,21 @@ function table(c: Canvas, x: number, top: number, cols: Array<{ header: string; 
   });
 }
 
-function statusBadge(r: EntegrasyonRaporuRow, today: Date): Cell {
-  if (r.entegrasyonTamamlandi) return { text: '✓ Tamamlandı', badge: { fill: C.greenBg, color: C.green } };
-  const d = daysSince(r.sonEventTarihi, today);
-  if (d == null || d >= STALE_DAYS) return { text: 'Hareketsiz', badge: { fill: C.redBg, color: C.red } };
-  return { text: 'Devam ediyor', badge: { fill: C.amberBg, color: C.amber } };
+const DURUM_BADGE: Record<DurumKey, { text: string; fill: string; color: string }> = {
+  canli: { text: '● Canlıda', fill: C.greenBg, color: C.green },
+  tamamlandi: { text: '✓ Tamamlandı', fill: C.greenBg, color: C.green },
+  pilot: { text: 'Test satışı / Pilot', fill: 'CFFAFE', color: '155E75' },
+  test: { text: 'Test', fill: 'E0E7FF', color: '3730A3' },
+  gelistirme: { text: 'Geliştirme', fill: C.amberBg, color: C.amber },
+  baslamadi: { text: 'Başlamadı', fill: 'F1F5F9', color: '475569' },
+};
+
+function statusBadge(r: EntegrasyonRaporuRow): Cell {
+  const b = DURUM_BADGE[r.durum];
+  return { text: b.text, badge: { fill: b.fill, color: b.color } };
 }
+
+const DURUM_ORDER: DurumKey[] = DURUM_STAGES.map((s) => s.key);
 
 export function entegrasyonSubtitle(today: Date, scope: string) {
   return `${today.getDate()} ${MONTHS[today.getMonth()]} ${today.getFullYear()}${scope ? ` · ${scope}` : ''}`;
@@ -161,6 +171,11 @@ export function buildEntegrasyonSlides(rows: EntegrasyonRaporuRow[], options: { 
   const open = inScope.filter((r) => !r.entegrasyonTamamlandi);
   const stale = open.filter((r) => { const d = daysSince(r.sonEventTarihi, today); return d == null || d >= STALE_DAYS; });
   const bucketCounts = BUCKETS.map((b) => ({ bucket: b, n: open.filter((r) => phaseBucket(r.aktifFazNo) === b).length }));
+  const testSatisi = inScope.filter((r) => r.testSatisi).length;
+  const canli = inScope.filter((r) => r.canli).length;
+  const faturaliCihaz = inScope.reduce((a, r) => a + (r.faturaliCihaz || 0), 0);
+  const mevcutPos = inScope.reduce((a, r) => a + (r.mevcutPosSayisi || 0), 0);
+  const durumCounts = DURUM_ORDER.map((k) => ({ key: k, n: inScope.filter((r) => r.durum === k).length }));
   const groupStats = groups.map((g) => {
     const list = inScope.filter((r) => groupKey(r) === g.key);
     return { g, list, done: list.filter((r) => r.entegrasyonTamamlandi).length };
@@ -182,7 +197,7 @@ export function buildEntegrasyonSlides(rows: EntegrasyonRaporuRow[], options: { 
     c.add((id) => box(id, M + 150000, 3180000, 7400000, 450000, 'EFT-POS / 507 kırılımlı yönetim raporu', { fontSize: 2000, color: C.blue }));
     c.add((id) => rect(id, M + 150000, 3780000, 1200000, 38100, C.sky));
     c.add((id) => box(id, M + 150000, 3900000, 7400000, 350000, dateLine, { fontSize: 1400, color: C.grey }));
-    c.add((id) => box(id, M + 150000, 4300000, 7400000, 350000, `${formatNumber(total)} firma · ${formatNumber(done)} tamamlandı · ${formatNumber(open.length)} devam ediyor`, { fontSize: 1300, bold: true, color: C.navy }));
+    c.add((id) => box(id, M + 150000, 4300000, 7400000, 350000, `${formatNumber(total)} firma · ${formatNumber(testSatisi)} test satışı · ${formatNumber(done)} tamamlandı · ${formatNumber(canli)} canlıda`, { fontSize: 1300, bold: true, color: C.navy }));
     c.add((id) => box(id, M + 150000, H - 520000, 9000000, 260000, FOOTER_ADDRESS, { fontSize: 800, color: C.grey }));
     c.add((id) => box(id, M + 150000, H - 300000, 9000000, 240000, FOOTER_CONTACT, { fontSize: 800, color: C.grey }));
     return c.done();
@@ -195,10 +210,11 @@ export function buildEntegrasyonSlides(rows: EntegrasyonRaporuRow[], options: { 
       const c = new Canvas(startId);
       chrome(c, 'Yönetici Özeti', dateLine, String(page));
       const kpis = [
-        { label: 'Entegrasyondaki firma', value: formatNumber(total), color: C.navy },
-        { label: 'Tamamlanan', value: formatNumber(done), color: C.green },
-        { label: 'Devam eden', value: formatNumber(open.length), color: C.blue },
-        { label: 'Tamamlanma oranı', value: `%${pct(done, total)}`, color: C.navy },
+        { label: 'Yürütülen entegrasyon', value: formatNumber(total), color: C.navy },
+        { label: 'Test satışı yapılan', value: formatNumber(testSatisi), color: C.blue },
+        { label: 'Entegrasyonu tamamlanan', value: formatNumber(done), color: C.green },
+        { label: 'Canlıda', value: formatNumber(canli), color: C.green },
+        { label: 'Faturalı cihaz (son ay)', value: formatNumber(faturaliCihaz), color: C.navy },
       ];
       const gap = 182880;
       const cw = (CW - gap * (kpis.length - 1)) / kpis.length;
@@ -211,7 +227,10 @@ export function buildEntegrasyonSlides(rows: EntegrasyonRaporuRow[], options: { 
       });
 
       const notes: string[] = [];
-      notes.push(`Entegrasyon sürecindeki ${formatNumber(total)} firmadan ${formatNumber(done)} tanesi tamamlandı (%${pct(done, total)}).`);
+      notes.push(`${formatNumber(total)} firmanın entegrasyonu yürütülüyor; ${formatNumber(done)} tanesi tamamlandı (%${pct(done, total)}), ${formatNumber(canli)} tanesi canlıda.`);
+      if (testSatisi) notes.push(`${formatNumber(testSatisi)} firmada test satışı / pilot aşaması geçildi.`);
+      if (faturaliCihaz) notes.push(`Canlı entegrasyonlardan son ayda ${formatNumber(faturaliCihaz)} cihaz faturalandı.`);
+      if (mevcutPos) notes.push(`Entegrasyondaki firmaların toplam mevcut POS potansiyeli: ${formatNumber(mevcutPos)}.`);
       for (const s of groupStats) {
         notes.push(`${s.g.label}: ${formatNumber(s.list.length)} firma, ${formatNumber(s.done)} tamamlandı (%${pct(s.done, s.list.length)}).`);
       }
@@ -257,12 +276,12 @@ export function buildEntegrasyonSlides(rows: EntegrasyonRaporuRow[], options: { 
       c.add((id) => box(id, lx + labelW + 1670000, ly, 1200000, 280000, 'Devam eden', { fontSize: 900, color: C.grey }));
 
       const rx = M + half + 400000;
-      sectionTitle(c, rx, 1300000, half, 'Faz dağılımı (devam eden firmalar)');
+      sectionTitle(c, rx, 1300000, half, 'Durum dağılımı');
       const bLabelW = 2300000;
       const bValW = 500000;
       const bTrack = half - bLabelW - bValW;
-      const max = Math.max(1, ...bucketCounts.map((b) => b.n), done);
-      const bars = [...bucketCounts.map((b) => ({ label: b.bucket, n: b.n, color: C.blue })), { label: 'Tamamlanan', n: done, color: C.greenBar }];
+      const max = Math.max(1, ...durumCounts.map((b) => b.n));
+      const bars = [...durumCounts].reverse().map((b) => ({ label: DURUM_BADGE[b.key].text, n: b.n, color: b.key === 'canli' || b.key === 'tamamlandi' ? C.greenBar : C.blue }));
       bars.forEach((b, i) => {
         const y = 1850000 + i * 470000;
         c.add((id) => box(id, rx, y, bLabelW, 340000, b.label, { fontSize: 1000, color: C.text, bold: b.color === C.greenBar }));
@@ -276,16 +295,16 @@ export function buildEntegrasyonSlides(rows: EntegrasyonRaporuRow[], options: { 
 
   // 4) Group detail tables
   const detailCols = [
-    { header: 'Firma', width: 2400000 },
-    { header: 'Model', width: 1400000 },
-    { header: 'İş Kolu', width: 800000 },
-    { header: 'Aktif Faz', width: 2300000 },
-    { header: 'Durum', width: 1200000, align: 'ctr' as const },
-    { header: 'Son hareket', width: 950000, align: 'ctr' as const },
-    { header: 'Son Not', width: CW - 9050000 },
+    { header: 'Firma', width: 2300000 },
+    { header: 'Aktif Faz', width: 2100000 },
+    { header: 'Durum', width: 1500000, align: 'ctr' as const },
+    { header: 'Mevcut POS', width: 850000, align: 'ctr' as const },
+    { header: 'Faturalı Cihaz', width: 900000, align: 'ctr' as const },
+    { header: 'Son hareket', width: 850000, align: 'ctr' as const },
+    { header: 'Son Not', width: CW - 8500000 },
   ];
   for (const s of groupStats) {
-    const list = [...s.list].sort((a, b) => Number(b.entegrasyonTamamlandi) - Number(a.entegrasyonTamamlandi) || (b.aktifFazNo ?? -1) - (a.aktifFazNo ?? -1) || a.musteri.localeCompare(b.musteri, 'tr'));
+    const list = [...s.list].sort((a, b) => DURUM_ORDER.indexOf(b.durum) - DURUM_ORDER.indexOf(a.durum) || (b.aktifFazNo ?? -1) - (a.aktifFazNo ?? -1) || a.musteri.localeCompare(b.musteri, 'tr'));
     const pages = Math.ceil(list.length / ROWS_PER_SLIDE);
     for (let p = 0; p < pages; p += 1) {
       const chunk = list.slice(p * ROWS_PER_SLIDE, (p + 1) * ROWS_PER_SLIDE);
@@ -298,10 +317,10 @@ export function buildEntegrasyonSlides(rows: EntegrasyonRaporuRow[], options: { 
           const d = daysSince(r.sonEventTarihi, today);
           return [
             { text: truncate(r.musteri, 30), bold: true, fill, color: C.navy },
-            { text: truncate(r.entegrasyonModeli, 18), fill },
-            { text: r.isKolu ?? '—', fill },
-            { text: r.aktifFazNo != null ? truncate(`Faz ${r.aktifFazNo}${r.aktifFazAdi ? ` · ${r.aktifFazAdi}` : ''}`, 30) : '—', fill },
-            { ...statusBadge(r, today), fill },
+            { text: r.aktifFazNo != null ? truncate(`Faz ${r.aktifFazNo}${r.aktifFazAdi ? ` · ${r.aktifFazAdi}` : ''}`, 28) : '—', fill },
+            { ...statusBadge(r), fill },
+            { text: r.mevcutPosSayisi != null ? formatNumber(r.mevcutPosSayisi) : '—', fill },
+            { text: r.faturaliCihaz ? formatNumber(r.faturaliCihaz) : '—', fill, bold: r.faturaliCihaz > 0, color: r.faturaliCihaz > 0 ? C.green : C.grey },
             { text: d == null ? '—' : d === 0 ? 'Bugün' : `${d} gün`, fill, color: d != null && d >= STALE_DAYS ? C.red : C.text },
             { text: truncate(r.sonNot ?? '—', 34), fill, color: C.grey },
           ];

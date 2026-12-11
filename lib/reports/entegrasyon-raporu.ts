@@ -1,6 +1,8 @@
 import 'server-only';
 import { db } from '@/lib/db';
 import { resolveDepartmentFilter, type Department } from '@/lib/departments';
+import { INTEGRATION_DEVICE_SERVICE_KEYS } from '@/lib/sales/service-invoices-shared';
+import { computeDurum, type DurumKey } from './entegrasyon-durum';
 
 // Entegrasyon Raporu — entegrasyon yeteneği açık tüm firmaların (müşteri veya
 // iş ortağı) hangi fazda olduğunu ve son aktivite notunu tek ekranda gösterir.
@@ -24,6 +26,12 @@ export type EntegrasyonRaporuRow = {
   sonEventTarihi: string | null;
   posTeblig: string | null;
   inIntegration: boolean;
+  /** Son faturalı aydaki KasaPOS cihaz adedi (Hizmet Faturaları). 0 = hiç faturalanmadı. */
+  faturaliCihaz: number;
+  sonFaturaAyi: string | null;
+  durum: DurumKey;
+  testSatisi: boolean;
+  canli: boolean;
 };
 
 export type EntegrasyonRaporuPayload = {
@@ -60,6 +68,9 @@ export async function buildEntegrasyonRaporu(options?: { isKolu?: string; allowe
         pe.notlar as son_not,
         pe.created_at as son_event_tarihi,
         m.pos_teblig,
+        d.is_ortagi_rolu,
+        fa.adet as faturali_cihaz,
+        fa.ay as son_fatura_ayi,
         true as in_integration
       from public.crm_entegrasyon_durumu d
       left join public.musteriler m on m.id = d.customer_id
@@ -71,8 +82,19 @@ export async function buildEntegrasyonRaporu(options?: { isKolu?: string; allowe
         order by pe_1.created_at desc
         limit 1
       ) pe on true
+      left join lateral (
+        select s.period_month as ay, sum(i.quantity)::int as adet
+        from public.crm_service_invoices s
+        join public.crm_service_invoice_items i on i.invoice_id = s.id
+        where s.customer_id = d.customer_id and s.status = 'active'
+          and (lower(btrim(i.service_key)) = any($1::text[]) or lower(btrim(i.service_label)) = any($1::text[]))
+        group by s.period_month
+        order by s.period_month desc
+        limit 1
+      ) fa on true
       order by d.musteri asc
     `,
+    [[...INTEGRATION_DEVICE_SERVICE_KEYS]],
   );
 
   const allRows = result.rows as any[];
@@ -82,20 +104,35 @@ export async function buildEntegrasyonRaporu(options?: { isKolu?: string; allowe
 
   const rows: EntegrasyonRaporuRow[] = allRows
     .filter((row) => !deptFilter || deptFilter.includes(String(row.is_kolu ?? '').trim()))
-    .map((row) => ({
+    .map((row) => {
+      const faturaliCihaz = row.faturali_cihaz == null ? 0 : Number(row.faturali_cihaz);
+      const aktifFazNo = row.aktif_faz_no != null ? Number(row.aktif_faz_no) : null;
+      const d = computeDurum({
+        isOrtagi: row.is_ortagi_rolu === true,
+        fazNo: aktifFazNo,
+        tamamlandiFlag: row.entegrasyon_tamamlandi === true,
+        faturaliCihaz,
+      });
+      return {
       customerId: String(row.customer_id),
       musteri: String(row.musteri ?? '').trim(),
       isKolu: cleanText(row.is_kolu),
       mevcutPosSayisi: row.mevcut_pos_sayisi == null ? null : Number(row.mevcut_pos_sayisi),
       entegrasyonModeli: String(row.entegrasyon_modeli),
-      aktifFazNo: row.aktif_faz_no != null ? Number(row.aktif_faz_no) : null,
+      aktifFazNo,
       aktifFazAdi: cleanText(row.aktif_faz_adi),
-      entegrasyonTamamlandi: row.entegrasyon_tamamlandi === true,
+      entegrasyonTamamlandi: d.tamamlandi,
       sonNot: cleanText(row.son_not),
       sonEventTarihi: row.son_event_tarihi ? new Date(row.son_event_tarihi).toISOString() : null,
       posTeblig: cleanText(row.pos_teblig),
       inIntegration: row.in_integration === true,
-    }));
+      faturaliCihaz,
+      sonFaturaAyi: row.son_fatura_ayi ? new Date(row.son_fatura_ayi).toISOString().slice(0, 7) : null,
+      durum: d.durum,
+      testSatisi: d.testSatisi,
+      canli: d.canli,
+      };
+    });
 
   return {
     filters: { isKolu },
