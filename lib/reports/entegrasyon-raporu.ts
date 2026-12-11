@@ -62,8 +62,10 @@ export async function buildEntegrasyonRaporu(options?: { isKolu?: string; allowe
         d.is_kolu,
         k.mevcut_pos_sayisi,
         case when d.is_ortagi_rolu then 'İş Ortağı' else 'Müşteri (Kendi Entegrasyonu)' end as entegrasyon_modeli,
-        d.aktif_faz_no,
-        d.aktif_faz_adi,
+        -- Bu raporda faz her zaman ENTEGRASYON hattından (14 fazlık iş ortağı fazları) gelir;
+        -- müşteri modelindeki firmanın satış (25 fazlık) fazı burada gösterilmez.
+        ef.faz_no as aktif_faz_no,
+        (select ft.asama_adi from public.is_ortagi_faz_tanimlari ft where ft.faz_no = ef.faz_no) as aktif_faz_adi,
         d.entegrasyon_tamamlandi,
         pe.notlar as son_not,
         pe.created_at as son_event_tarihi,
@@ -75,6 +77,11 @@ export async function buildEntegrasyonRaporu(options?: { isKolu?: string; allowe
       from public.crm_entegrasyon_durumu d
       left join public.musteriler m on m.id = d.customer_id
       left join public.musteri_kunye_v2 k on k.musteri_id = d.customer_id
+      left join lateral (
+        select max(ops.active_phase_no) as faz_no
+        from public.organization_pipeline_states ops
+        where ops.customer_id = d.customer_id and ops.context_key = 'business_partner'
+      ) ef on true
       left join lateral (
         select pe_1.notlar, pe_1.created_at
         from public.pipeline_eventleri pe_1
@@ -108,9 +115,11 @@ export async function buildEntegrasyonRaporu(options?: { isKolu?: string; allowe
       const faturaliCihaz = row.faturali_cihaz == null ? 0 : Number(row.faturali_cihaz);
       const aktifFazNo = row.aktif_faz_no != null ? Number(row.aktif_faz_no) : null;
       const d = computeDurum({
-        isOrtagi: row.is_ortagi_rolu === true,
+        isOrtagi: true, // faz her zaman entegrasyon hattından
+
         fazNo: aktifFazNo,
-        tamamlandiFlag: row.entegrasyon_tamamlandi === true,
+        // müşteri modelinde görünümün bayrağı satış fazına (>=24) bakar; burada entegrasyon fazı esas
+        tamamlandiFlag: row.is_ortagi_rolu === true && row.entegrasyon_tamamlandi === true,
         faturaliCihaz,
       });
       return {
