@@ -45,7 +45,7 @@ describe('Satış raporları (Excel) — dönem seçimi (Sinan, 21.09: "Ocak ay�
     expect(keys).toContain('2025-12');
     expect(keys).toContain('2025-01');
     expect(keys).toHaveLength(1 + 9 + 1 + 12);
-    expect(defaultPeriodKey('2026-09-21')).toBe('2026-09');
+    expect(defaultPeriodKey('2026-09-21')).toBe('2026');
   });
 });
 

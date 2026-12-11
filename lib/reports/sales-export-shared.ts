@@ -75,9 +75,9 @@ export function periodOptions(todayKey: string): ExportPeriod[] {
   return keys.map((key) => parsePeriodKey(key)).filter((item): item is ExportPeriod => item != null);
 }
 
-/** Varsayılan seçim: içinde bulunulan ay. */
+/** Varsayılan seçim: içinde bulunulan yıl (ay seçiliyken yıl dökümü sanılıp 2 satır iniyordu). */
 export function defaultPeriodKey(todayKey: string) {
-  return todayKey.slice(0, 7);
+  return todayKey.slice(0, 4);
 }
 
 /* --- Cihaz satışı kalemleri ------------------------------------------------- */
