@@ -264,6 +264,7 @@ function routeMeta(pathname: string) {
     ["/crm/blocker-impact", "Operasyon", "Engel & Etki"],
     ["/crm/customers", "Operasyon", "Müşteriler"],
     ["/crm/customer-list", "Operasyon", "Account Atama"],
+    ["/crm/pos-teblig", "Operasyon", "EFT-POS / 507"],
     ["/crm/customer-status-guide", "Operasyon", "Müşteri Durum Rehberi"],
     // Menüde yoktur: Canlı Ekran kişi slaydındaki "Hareketsiz Firma" sayacından yeni sekmede açılır.
     ["/crm/hareketsiz", "Operasyon", "Hareketsiz Firmalar"],
@@ -536,6 +537,13 @@ export default function PanelShell({
       operations.push({
         href: "/crm/customer-list",
         label: "Account Atama",
+        iconKey: "customers",
+      });
+    // EFT-POS / 507 board: firm-level communiqué, drag between columns. Super admin only.
+    if (role === "super_admin")
+      operations.push({
+        href: "/crm/pos-teblig",
+        label: "EFT-POS / 507",
         iconKey: "customers",
       });
     // Hedefler (Çağdaş Bey, 10.09): kişi bazlı hedef girişi; yalnız admin.targets.manage
