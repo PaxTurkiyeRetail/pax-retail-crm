@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { requirePermissionOrThrow, userHasPermission } from "@/lib/authz";
 import { tryRecordAuditEvent } from "@/lib/audit";
 import { createPgAdminClient } from "@/lib/pg/admin";
-import { customerNameKey } from '@/lib/customer-name';
+import { customerNameKey, similarCustomerNames } from '@/lib/customer-name';
+import { db } from '@/lib/db';
 import { CustomerNameConflictError, withCustomerNameGuard } from '@/lib/customer-name-conflict';
 import { HAVUZ_ACCOUNT_NAME, LEGACY_INTEGRATION_ENUM_VALUES } from "@/lib/crm";
 import { resolveCustomerTypeForSector } from "@/lib/report-only-customers";
@@ -15,6 +16,7 @@ export const revalidate = 0;
 
 type Body = {
     musteri?: string;
+    confirm_similar?: boolean;
     sektor?: string | null;
     entegrasyon_tipi?: string | null;
     satis_olasiligi?: string | null;
@@ -55,6 +57,18 @@ export async function POST(req: Request) {
 
     const admin = createPgAdminClient();
     if (!customerNameKey(musteri)) return NextResponse.json({ message: 'Müşteri adı harf veya rakam içermelidir.' }, { status: 400 });
+
+    // Yazım hatalı olası mükerrer: engellemez, kullanıcıdan onay ister (confirm_similar=true ile geçer).
+    if (body.confirm_similar !== true) {
+        const names = await db.query<{ musteri: string }>('select musteri from public.musteriler where musteri is not null');
+        const similar = similarCustomerNames(musteri, names.rows.map((row) => row.musteri));
+        if (similar.length) {
+            return NextResponse.json(
+                { code: 'similar_customer', similar, message: `Benzer firma var: ${similar.join(', ')}` },
+                { status: 409 },
+            );
+        }
+    }
 
     const sektor =
         body.sektor != null && String(body.sektor).trim()

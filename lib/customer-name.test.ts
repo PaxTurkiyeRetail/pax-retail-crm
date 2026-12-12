@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { customerNameKey } from './customer-name';
+import { customerNameKey, similarCustomerNames } from './customer-name';
 
 describe('customerNameKey', () => {
   it('matches Turkish case and punctuation/space variants', () => {
@@ -12,6 +12,12 @@ describe('customerNameKey', () => {
     expect(customerNameKey('OMNİPOS YAZILIM')).toBe(customerNameKey('OMNİPOS'));
     expect(customerNameKey('Birikim Bilgisayar Ltd. Şti.')).toBe(customerNameKey('BİRİKİM'));
     expect(customerNameKey('YAZILIM')).toBe('YAZILIM');
+  });
+  it('finds typo-level similar names but not exact or unrelated ones', () => {
+    const list = ['BİRİKİM BİLGİSAYAR', 'OMNİPOS', 'KİĞILI', 'MİGROS'];
+    expect(similarCustomerNames('BİRİKİM BİLGİSİYAR', list)).toEqual(['BİRİKİM BİLGİSAYAR']);
+    expect(similarCustomerNames('OMNIPOS', list)).toEqual([]);
+    expect(similarCustomerNames('MAPFRE', list)).toEqual([]);
   });
   it('uses the same Turkish transliteration as account assignment', () => {
     expect(customerNameKey('Çağdaş Öğün İŞİ')).toBe(customerNameKey('CAGDAS OGUN ISI'));

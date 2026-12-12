@@ -527,12 +527,24 @@ export default function CrmCustomersClient({ ownerOptions, allowedDepartments }:
       if (mode === 'create' && newPosTeblig) body.pos_teblig = newPosTeblig;
       if (mode === 'edit') body.musteriId = editingId;
 
-      const res = await fetch(url, {
+      const post = () => fetch(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
       });
-      const j = await res.json().catch(() => ({}));
+      let res = await post();
+      let j = await res.json().catch(() => ({}));
+      // Benzer adlı firma varsa (yazım hatası olası mükerrer) önce kullanıcıya sor.
+      if (res.status === 409 && j?.code === 'similar_customer') {
+        const list = Array.isArray(j.similar) ? j.similar.join('\n• ') : '';
+        if (!window.confirm(`Benzer isimli firma zaten var:\n• ${list}\n\nAynı firma olabilir. Yine de yeni firma açılsın mı?`)) {
+          setMsg('Kayıt iptal edildi: benzer firma mevcut.');
+          return;
+        }
+        body.confirm_similar = true;
+        res = await post();
+        j = await res.json().catch(() => ({}));
+      }
       if (!res.ok) {
         const errorMessage = j?.message || 'Kayıt sırasında hata oluştu.';
         setMsg(errorMessage);
