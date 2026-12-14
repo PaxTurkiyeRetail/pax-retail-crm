@@ -14,7 +14,7 @@ export type ConsignmentRow = {
   musteri: string;
   sorumlu: string | null;
   model: string;
-  serial_no: string;
+  serial_no: string | null;
   consignment_date: string; // YYYY-MM-DD
   duration_days: number;
   due_date: string; // YYYY-MM-DD
@@ -49,11 +49,11 @@ export function dueState(row: Pick<ConsignmentRow, 'status' | 'due_date'>, today
   return 'ok';
 }
 
-/** Toplu girişte seri no listesi: satır/virgül ile ayrılmış, boşlar ve tekrarlar atılır. */
+/** Toplu girişte seri no listesi: satır, virgül, noktalı virgül, boşluk veya tab ile ayrılmış; boşlar ve tekrarlar atılır. */
 export function parseSerials(text: string): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
-  for (const raw of text.split(/[\n,;]+/)) {
+  for (const raw of text.split(/[\s,;]+/)) {
     const serial = raw.trim();
     const key = serial.toUpperCase();
     if (!serial || seen.has(key)) continue;

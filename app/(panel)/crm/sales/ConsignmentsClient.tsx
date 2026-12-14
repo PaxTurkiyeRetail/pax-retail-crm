@@ -9,13 +9,16 @@ import {
 } from '@/lib/consignments/shared';
 import { buildWorkbookBlob, dateCell, downloadBlob } from '@/lib/xlsx/simple-workbook';
 
-type Customer = { id: string; musteri: string; sorumlu?: string | null };
+type Customer = { id: string; musteri: string };
+type Product = { id: string; name: string; product_type: string };
+type ItemLine = { model: string; quantity: string; serials: string };
 
 type FormState = {
   id: string | null;
   customer_id: string;
   model: string;
   serials: string;
+  items: ItemLine[];
   consignment_date: string;
   duration_days: string;
   contact_name: string;
@@ -35,8 +38,11 @@ function fmtDate(key: string | null) {
   return `${d}.${m}.${y}`;
 }
 
+const DEFAULT_DURATION_DAYS = '90';
+const emptyLine = (): ItemLine => ({ model: '', quantity: '1', serials: '' });
+
 const emptyForm = (): FormState => ({
-  id: null, customer_id: '', model: '', serials: '', consignment_date: todayKey(), duration_days: '30',
+  id: null, customer_id: '', model: '', serials: '', items: [emptyLine()], consignment_date: todayKey(), duration_days: DEFAULT_DURATION_DAYS,
   contact_name: '', contact_gsm: '', note: '', status: 'active',
 });
 
@@ -50,6 +56,7 @@ export default function ConsignmentsClient() {
   const [status, setStatus] = useState<'' | ConsignmentStatus>('active');
   const [onlyDue, setOnlyDue] = useState(false);
   const [customers, setCustomers] = useState<Customer[] | null>(null);
+  const [products, setProducts] = useState<Product[]>([]);
   const [form, setForm] = useState<FormState | null>(null);
   const [saving, setSaving] = useState(false);
   const [formErr, setFormErr] = useState<string | null>(null);
@@ -74,12 +81,14 @@ export default function ConsignmentsClient() {
 
   useEffect(() => { void load(); }, [load]);
 
+  // Müşteri (yetkiye göre) + ürün kataloğu: "+ Satış Ekle" ile aynı kaynak (Ürün & Fiyat Yönetimi).
   const ensureCustomers = useCallback(async () => {
     if (customers) return;
-    const res = await fetch('/api/service-invoices/options', { cache: 'no-store' });
+    const res = await fetch('/api/sales/options', { cache: 'no-store' });
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(json?.message || 'Müşteri listesi yüklenemedi.');
+    if (!res.ok) throw new Error(json?.message || 'Müşteri / ürün listesi yüklenemedi.');
     setCustomers(json.customers ?? []);
+    setProducts((json.products ?? []).filter((p: Product) => p.product_type === 'device' && p.name));
   }, [customers]);
 
   const filtered = useMemo(() => {
@@ -101,7 +110,11 @@ export default function ConsignmentsClient() {
   const byModel = useMemo(() => groupActive(rows, 'model', today), [rows, today]);
   const overdueCount = active.filter((r) => dueState(r, today) === 'overdue').length;
   const soonCount = active.filter((r) => dueState(r, today) === 'soon').length;
-  const models = useMemo(() => [...new Set(rows.map((r) => r.model.trim()))].sort((a, b) => a.localeCompare(b, 'tr')), [rows]);
+  // Seçilebilir modeller: yalnız Ürün & Fiyat Yönetimi'ndeki cihazlar (tek doğru kaynak).
+  const models = useMemo(
+    () => [...new Set(products.map((p) => p.name.trim()))].sort((a, b) => a.localeCompare(b, 'tr')),
+    [products],
+  );
 
   async function openCreate() {
     setFormErr(null);
@@ -113,10 +126,11 @@ export default function ConsignmentsClient() {
     }
   }
 
-  function openEdit(row: ConsignmentRow) {
+  async function openEdit(row: ConsignmentRow) {
     setFormErr(null);
+    await ensureCustomers().catch(() => undefined);
     setForm({
-      id: row.id, customer_id: row.customer_id, model: row.model, serials: row.serial_no,
+      id: row.id, customer_id: row.customer_id, model: row.model, serials: row.serial_no ?? '', items: [],
       consignment_date: row.consignment_date, duration_days: String(row.duration_days),
       contact_name: row.contact_name ?? '', contact_gsm: row.contact_gsm ?? '', note: row.note ?? '', status: row.status,
     });
@@ -128,17 +142,20 @@ export default function ConsignmentsClient() {
     setFormErr(null);
     try {
       const common = {
-        model: form.model, consignment_date: form.consignment_date, duration_days: Number(form.duration_days),
+        consignment_date: form.consignment_date, duration_days: Number(form.duration_days),
         contact_name: form.contact_name, contact_gsm: form.contact_gsm, note: form.note,
       };
       const res = form.id
         ? await fetch('/api/consignments/update', {
           method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ ...common, id: form.id, serial_no: form.serials.trim(), status: form.status }),
+          body: JSON.stringify({ ...common, id: form.id, model: form.model, serial_no: form.serials.trim(), status: form.status }),
         })
         : await fetch('/api/consignments/create', {
           method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ ...common, customer_id: form.customer_id, serials: parseSerials(form.serials) }),
+          body: JSON.stringify({
+            ...common, customer_id: form.customer_id,
+            items: form.items.map((line) => ({ model: line.model, quantity: Number(line.quantity), serials: parseSerials(line.serials) })),
+          }),
         });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json?.message || 'Kaydedilemedi.');
@@ -167,7 +184,11 @@ export default function ConsignmentsClient() {
     downloadBlob(blob, `Konsinye_Cihazlar_${today}.xlsx`);
   }
 
-  const serialCount = form && !form.id ? parseSerials(form.serials).length : 0;
+  const totalQty = form && !form.id ? form.items.reduce((sum, line) => sum + (Number(line.quantity) || 0), 0) : 0;
+  const setLine = (index: number, patch: Partial<ItemLine>) => {
+    if (!form) return;
+    setForm({ ...form, items: form.items.map((line, i) => (i === index ? { ...line, ...patch } : line)) });
+  };
 
   return (
     <div style={{ display: 'grid', gap: 14 }}>
@@ -224,7 +245,7 @@ export default function ConsignmentsClient() {
                 <tr key={row.id} style={{ borderBottom: '1px solid var(--border)' }}>
                   <td style={tableCell}><div style={{ fontWeight: 700 }}>{row.musteri}</div>{row.sorumlu ? <div style={hintStyle}>{row.sorumlu}</div> : null}</td>
                   <td style={tableCell}>{row.model}</td>
-                  <td style={{ ...tableCell, fontFamily: 'ui-monospace, monospace' }}>{row.serial_no}</td>
+                  <td style={{ ...tableCell, fontFamily: 'ui-monospace, monospace' }}>{row.serial_no || <span style={hintStyle}>—</span>}</td>
                   <td style={tableCell}>{fmtDate(row.consignment_date)}</td>
                   <td style={tableCell}>{row.duration_days} gün</td>
                   <td style={tableCell}>
@@ -266,22 +287,51 @@ export default function ConsignmentsClient() {
                 </select>
               </label>
             )}
-            <label style={fieldStyle}>
-              <span style={labelStyle}>Model</span>
-              <input value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} list="konsinye-models" style={inputStyle} placeholder="Örn. A920 Pro" />
-              <datalist id="konsinye-models">{models.map((m) => <option key={m} value={m} />)}</datalist>
-            </label>
-            <label style={fieldStyle}>
-              <span style={labelStyle}>{form.id ? 'Seri No' : 'Seri No(lar)'}</span>
-              {form.id ? (
-                <input value={form.serials} onChange={(e) => setForm({ ...form, serials: e.target.value })} style={inputStyle} />
-              ) : (
-                <>
-                  <textarea value={form.serials} onChange={(e) => setForm({ ...form, serials: e.target.value })} rows={5} style={{ ...inputStyle, padding: 10, minHeight: 110, resize: 'vertical' }} placeholder="Her satıra bir seri no (Excel'den yapıştırabilirsiniz)" />
-                  <span style={hintStyle}>{serialCount} cihaz eklenecek</span>
-                </>
-              )}
-            </label>
+            {form.id ? (
+              <>
+                <label style={fieldStyle}>
+                  <span style={labelStyle}>Model</span>
+                  <ModelSelect value={form.model} models={models} onChange={(model) => setForm({ ...form, model })} />
+                </label>
+                <label style={fieldStyle}>
+                  <span style={labelStyle}>Seri No</span>
+                  <input value={form.serials} onChange={(e) => setForm({ ...form, serials: e.target.value })} style={inputStyle} placeholder="Bilinmiyorsa boş bırakın" />
+                </label>
+              </>
+            ) : (
+              <div style={{ ...fieldStyle, gap: 10 }}>
+                <span style={labelStyle}>Ürünler</span>
+                {form.items.map((line, index) => {
+                  const count = parseSerials(line.serials).length;
+                  return (
+                    <div key={index} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 10, display: 'grid', gap: 8 }}>
+                      <div style={{ display: 'grid', gap: 8, gridTemplateColumns: '1fr 90px auto', alignItems: 'center' }}>
+                        <ModelSelect value={line.model} models={models} onChange={(model) => setLine(index, { model })} />
+                        <input type="number" min={1} max={500} value={line.quantity} onChange={(e) => setLine(index, { quantity: e.target.value })} style={inputStyle} aria-label="Adet" title="Adet" disabled={count > 0} />
+                        {form.items.length > 1
+                          ? <button type="button" onClick={() => setForm({ ...form, items: form.items.filter((_, i) => i !== index) })} style={ghostButton} title="Kalemi kaldır">✕</button>
+                          : <span />}
+                      </div>
+                      <textarea
+                        value={line.serials}
+                        onChange={(e) => {
+                          const n = parseSerials(e.target.value).length;
+                          setLine(index, { serials: e.target.value, ...(n > 0 ? { quantity: String(n) } : {}) });
+                        }}
+                        rows={3}
+                        style={{ ...inputStyle, padding: 10, minHeight: 70, resize: 'vertical', fontFamily: 'ui-monospace, monospace' }}
+                        placeholder="Seri no'lar (opsiyonel) — her satıra bir tane, ya da virgül / boşluk ile ayırın. Excel'den veya barkod okuyucudan yapıştırabilirsiniz."
+                      />
+                      <span style={hintStyle}>{count > 0 ? `${count} seri no → adet ${count}` : 'Seri no girilmezse adet kadar seri nosuz kayıt açılır.'}</span>
+                    </div>
+                  );
+                })}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                  <button type="button" onClick={() => setForm({ ...form, items: [...form.items, emptyLine()] })} style={ghostButton}>+ Ürün Ekle</button>
+                  <span style={{ fontWeight: 800 }}>Toplam {totalQty} cihaz</span>
+                </div>
+              </div>
+            )}
             <div style={{ display: 'grid', gap: 10, gridTemplateColumns: '1fr 1fr' }}>
               <label style={fieldStyle}>
                 <span style={labelStyle}>Konsinye Tarihi</span>
@@ -321,6 +371,17 @@ export default function ConsignmentsClient() {
         </div>
       ) : null}
     </div>
+  );
+}
+
+// Model yalnız Ürün & Fiyat Yönetimi kataloğundan seçilir; eski kayıttaki katalog dışı model korunur.
+function ModelSelect({ value, models, onChange }: { value: string; models: string[]; onChange: (model: string) => void }) {
+  const list = value && !models.includes(value) ? [value, ...models] : models;
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} style={inputStyle} aria-label="Model">
+      <option value="">Model seçin…</option>
+      {list.map((m) => <option key={m} value={m}>{m}</option>)}
+    </select>
   );
 }
 

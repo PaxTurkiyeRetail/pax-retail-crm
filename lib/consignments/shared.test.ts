@@ -20,6 +20,7 @@ describe('consignments shared', () => {
   });
   it('parses serial lists without blanks or duplicates', () => {
     expect(parseSerials('S1\n s2 ,S1;\n\nS3')).toEqual(['S1', 's2', 'S3']);
+    expect(parseSerials('A1 A2\tA3, A4')).toEqual(['A1', 'A2', 'A3', 'A4']);
   });
   it('groups only active devices', () => {
     const rows = [row({ id: '1' }), row({ id: '2', due_date: '2026-12-01' }), row({ id: '3', status: 'sold' }), row({ id: '4', customer_id: 'c2', musteri: 'B', model: 'a920 ' })];

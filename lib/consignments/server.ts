@@ -7,10 +7,18 @@ import type { ConsignmentRow } from './shared';
 const dayKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tarih YYYY-AA-GG olmalı.');
 const optText = z.string().trim().max(200).optional().nullable().transform((v) => v || null);
 
+// Bir müşteriye birden çok ürün: her kalem model + adet; seri no opsiyonel (girilirse adet kadar).
+const itemSchema = z.object({
+  model: z.string().trim().min(1, 'Model seçin.').max(120),
+  quantity: z.coerce.number().int().min(1, 'Adet en az 1.').max(500),
+  serials: z.array(z.string().trim().min(1).max(80)).max(500).default([]),
+}).refine((item) => item.serials.length === 0 || item.serials.length === item.quantity, {
+  message: 'Seri no sayısı adetle aynı olmalı (ya da seri no boş bırakın).',
+});
+
 export const consignmentCreateSchema = z.object({
   customer_id: z.guid('Müşteri seçin.'),
-  model: z.string().trim().min(1, 'Model zorunlu.').max(120),
-  serials: z.array(z.string().trim().min(1).max(80)).min(1, 'En az bir seri no girin.').max(500),
+  items: z.array(itemSchema).min(1, 'En az bir ürün ekleyin.').max(50),
   consignment_date: dayKey,
   duration_days: z.coerce.number().int().min(1, 'Süre en az 1 gün.').max(3650),
   contact_name: optText,
@@ -21,7 +29,7 @@ export const consignmentCreateSchema = z.object({
 export const consignmentUpdateSchema = z.object({
   id: z.guid(),
   model: z.string().trim().min(1).max(120),
-  serial_no: z.string().trim().min(1).max(80),
+  serial_no: z.string().trim().max(80).optional().nullable().transform((v) => v || null),
   consignment_date: dayKey,
   duration_days: z.coerce.number().int().min(1).max(3650),
   contact_name: optText,
@@ -66,24 +74,32 @@ export async function createConsignments(
   actor: { id: string; name: string },
   input: z.infer<typeof consignmentCreateSchema>,
 ) {
-  const clash = await activeSerialOwners(input.serials, null);
+  const allSerials = input.items.flatMap((item) => item.serials);
+  const upper = allSerials.map((s) => s.toUpperCase());
+  const dup = upper.find((s, i) => upper.indexOf(s) !== i);
+  if (dup) throw new ApiError('SERIAL_DUPLICATE', `Seri no iki kez girilmiş: ${dup}`, 400);
+  const clash = allSerials.length ? await activeSerialOwners(allSerials, null) : [];
   if (clash.length) {
     throw new ApiError('SERIAL_IN_USE', `Bu seri no'lar zaten müşteride görünüyor: ${clash.map((c) => `${c.serial_no} (${c.musteri})`).join(', ')}`, 409);
   }
+  const total = input.items.reduce((sum, item) => sum + item.quantity, 0);
+  if (total > 500) throw new ApiError('TOO_MANY', 'Tek seferde en çok 500 cihaz girilebilir.', 400);
   const client = await db.connect();
   try {
     await client.query('begin');
-    for (const serial of input.serials) {
-      await client.query(
-        `insert into public.crm_consignments
-           (customer_id, model, serial_no, consignment_date, duration_days, contact_name, contact_gsm, note, created_by, created_by_name)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-        [input.customer_id, input.model, serial, input.consignment_date, input.duration_days,
-          input.contact_name, input.contact_gsm, input.note, actor.id, actor.name],
-      );
+    for (const item of input.items) {
+      for (let i = 0; i < item.quantity; i += 1) {
+        await client.query(
+          `insert into public.crm_consignments
+             (customer_id, model, serial_no, consignment_date, duration_days, contact_name, contact_gsm, note, created_by, created_by_name)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+          [input.customer_id, item.model, item.serials[i] ?? null, input.consignment_date, input.duration_days,
+            input.contact_name, input.contact_gsm, input.note, actor.id, actor.name],
+        );
+      }
     }
     await client.query('commit');
-    return input.serials.length;
+    return total;
   } catch (error) {
     await client.query('rollback').catch(() => undefined);
     if (uniqueViolation(error)) throw new ApiError('SERIAL_IN_USE', 'Seri no zaten başka bir müşteride görünüyor.', 409);
@@ -94,7 +110,7 @@ export async function createConsignments(
 }
 
 export async function updateConsignment(input: z.infer<typeof consignmentUpdateSchema>) {
-  if (input.status === 'active') {
+  if (input.status === 'active' && input.serial_no) {
     const clash = await activeSerialOwners([input.serial_no], input.id);
     if (clash.length) throw new ApiError('SERIAL_IN_USE', `Seri no zaten müşteride: ${clash[0].musteri}`, 409);
   }
