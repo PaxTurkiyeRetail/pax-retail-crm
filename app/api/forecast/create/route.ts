@@ -57,7 +57,7 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => ({}))) as Body;
     const customerId = String(body.customer_id ?? '').trim();
     const ownerName = String(me.full_name ?? '').trim();
-    const canSeeAll = userHasPermission(me, 'forecast.write.any');
+    const canSeeAll = true; // 12.2026: account'lar tüm müşterilerde forecast yazar (portföy kısıtı kalktı)
 
     if (!customerId) return NextResponse.json({ message: 'Müşteri seçimi zorunlu.' }, { status: 400 });
 

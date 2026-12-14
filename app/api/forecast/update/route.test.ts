@@ -32,7 +32,7 @@ describe('native Forecast update concurrency and authorization', () => {
     expect(sql).toContain('updated_at=$17::timestamptz');
     expect(sql).toContain('customer.id=crm_forecasts.customer_id');
     expect(sql).toContain('customer.owner_user_id=$19::uuid');
-    expect(params.slice(16)).toEqual([stamp, false, actor.id]);
+    expect(params.slice(16)).toEqual([stamp, true, actor.id]);
     expect(params.slice(12, 16)).toEqual(['rental', null, 17, false]);
   });
   it('returns 409 rather than ok when a stale version or concurrent ownership change updates zero rows', async () => {
@@ -43,17 +43,15 @@ describe('native Forecast update concurrency and authorization', () => {
   });
   it('keeps missing timestamps compatible for legacy callers while retaining atomic scope guards', async () => {
     expect((await POST(request())).status).toBe(200);
-    expect(mocks.query.mock.calls[1][1].slice(16)).toEqual([null, false, actor.id]);
+    expect(mocks.query.mock.calls[1][1].slice(16)).toEqual([null, true, actor.id]);
   });
   it.each(['not-a-timestamp', '', 42, null])('rejects invalid version %j before touching DB', async stamp => {
     expect((await POST(request({ expected_updated_at: stamp }))).status).toBe(400);
     expect(mocks.query).not.toHaveBeenCalled();
   });
-  it('denies own-only edits of another customer before UPDATE or catalog lookup', async () => {
+  it('lets own-scope users edit another customer (portfolio limit removed 12.2026)', async () => {
     mocks.query.mockResolvedValueOnce({ rows: [{ ...existing, owner_user_id: 'other-user' }] });
-    expect((await POST(request())).status).toBe(403);
-    expect(mocks.query).toHaveBeenCalledTimes(1);
-    expect(mocks.catalog).not.toHaveBeenCalled();
+    expect((await POST(request())).status).toBe(200);
   });
   it('lets any-scope users edit a different owner but binds that privilege explicitly', async () => {
     mocks.access.mockResolvedValueOnce({ ...actor, permissions: ['forecast.write.any'] });

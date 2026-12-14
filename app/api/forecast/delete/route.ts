@@ -12,7 +12,7 @@ export async function POST(request: Request) {
     const me = await requireAnyPermissionOrThrow(['forecast.write.own', 'forecast.write.any']);
     const body = (await request.json().catch(() => ({}))) as { id?: string; expected_updated_at?: string };
     const id = String(body.id ?? '').trim();
-    const canSeeAll = userHasPermission(me, 'forecast.write.any');
+    const canSeeAll = true; // 12.2026: account'lar tüm müşterilerde forecast yazar (portföy kısıtı kalktı)
 
     if (!id) return NextResponse.json({ message: 'Forecast kaydı seçilmeli.' }, { status: 400 });
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return NextResponse.json({ message: 'Forecast kaydı geçersiz; listeyi yenileyip tekrar deneyin.' }, { status: 400 });

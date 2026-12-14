@@ -17,7 +17,7 @@ describe('Forecast soft deletion',()=>{
     const [sql,params]=mocks.query.mock.calls[1];
     expect(sql).toContain('is_active = false');expect(sql).toContain('and is_active=true');
     expect(sql).toContain('updated_at=$4::timestamptz');expect(sql).toContain('customer.owner_user_id=$6::uuid');
-    expect(params).toEqual([record.id,actor.email,actor.full_name,stamp,false,actor.id]);
+    expect(params).toEqual([record.id,actor.email,actor.full_name,stamp,true,actor.id]);
   });
   it('keeps legacy callers without version timestamps supported',async()=>{
     expect((await POST(request())).status).toBe(200);expect(mocks.query.mock.calls[1][1][3]).toBeNull();
@@ -25,9 +25,9 @@ describe('Forecast soft deletion',()=>{
   it.each(['bad','',42,null])('rejects invalid version %j without a database call',async stamp=>{
     expect((await POST(request({expected_updated_at:stamp}))).status).toBe(400);expect(mocks.query).not.toHaveBeenCalled();
   });
-  it('rejects another owner before updating',async()=>{
+  it('lets own-scope users archive another owner (portfolio limit removed 12.2026)',async()=>{
     mocks.query.mockResolvedValueOnce({rows:[{...record,owner_user_id:'other'}]});
-    expect((await POST(request())).status).toBe(403);expect(mocks.query).toHaveBeenCalledTimes(1);
+    expect((await POST(request())).status).toBe(200);
   });
   it('lets any-scope users archive another owner with an atomic scope guard',async()=>{
     mocks.access.mockResolvedValueOnce({...actor,permissions:['forecast.write.any']});

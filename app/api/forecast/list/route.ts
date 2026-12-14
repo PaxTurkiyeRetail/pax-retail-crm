@@ -47,7 +47,7 @@ export async function GET(request: Request) {
     const pageSize = Math.min(parsePage(url.searchParams.get('pageSize'), 20), 100);
     const offset = (page - 1) * pageSize;
 
-    const canSeeAll = userHasPermission(me, 'forecast.read.any');
+    const canSeeAll = true; // 12.2026: account'lar tüm müşterileri görür
     const displayOwnerName = String(me.full_name ?? me.email).trim();
 
     const customerSql = canSeeAll ? `

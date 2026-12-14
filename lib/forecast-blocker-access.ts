@@ -43,9 +43,9 @@ export async function getCustomerForBlockerOrThrow(
   const row = result.rows[0] as CustomerBlockerAccessRow | undefined;
   if (!row) throw Object.assign(new Error('Müşteri kaydı bulunamadı.'), { status: 404 });
 
-  if (!userHasPermission(me, 'forecast.write.any')
-      && (!userHasPermission(me, 'forecast.write.own') || row.owner_user_id !== me.id)) {
-    throw Object.assign(new Error('Bu müşteri sizin portföyünüzde değil.'), { status: 403 });
+  // 12.2026: portföy kısıtı kalktı — yazma yetkisi olan her account tüm müşterilerde çalışır.
+  if (!userHasPermission(me, 'forecast.write.any') && !userHasPermission(me, 'forecast.write.own')) {
+    throw Object.assign(new Error('Forecast yazma yetkiniz yok.'), { status: 403 });
   }
 
   return row;
