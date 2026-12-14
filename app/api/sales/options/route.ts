@@ -6,7 +6,7 @@ import { requirePermissionOrThrow, userHasPermission } from '@/lib/authz';
 import { createPgAdminClient } from '@/lib/pg/admin';
 import { getQuoteCatalog } from '@/lib/quotes/service';
 import { normalizeUsageType } from '@/lib/quotes/catalog';
-import { isReportOnlyCustomer } from '@/lib/report-only-customers';
+import { listPickerCustomers } from '@/lib/customers/picker';
 import { db } from '@/lib/db';
 import { OWNER_ORDER, normalizeName, ownerOrderCompare } from '@/lib/reports/live-board-shared';
 
@@ -24,12 +24,9 @@ export async function GET() {
     const isManager = userHasPermission(me, 'quote.update.any');
     const admin = createPgAdminClient();
 
-    let customerQuery = admin.from('musteriler').select('id,musteri,sektor,sorumlu,entegrasyon_tipi').order('musteri', { ascending: true }).limit(2000);
-    if (!isManager) customerQuery = customerQuery.eq('owner_user_id', me.id);
-
-    const [{ products }, customerRes, ownerRes] = await Promise.all([
+    const [{ products }, customers, ownerRes] = await Promise.all([
       getQuoteCatalog(admin),
-      customerQuery,
+      listPickerCustomers(admin, { columns: 'id,musteri,sektor,sorumlu,entegrasyon_tipi', ownerUserId: isManager ? null : me.id }),
       db.query<{ id: string; name: string }>(
         `select u.id::text as id, coalesce(nullif(trim(u.full_name), ''), u.email) as name
          from public.allowed_users u
@@ -37,8 +34,6 @@ export async function GET() {
            and (u.role = 'account_manager' or 'account_manager' = any(coalesce(u.secondary_roles, '{}'::text[])))`,
       ),
     ]);
-    if (customerRes.error) return NextResponse.json({ message: customerRes.error.message }, { status: 500 });
-
     const salesTeam = ownerRes.rows
       .filter((row) => OWNER_ORDER.some((known) => normalizeName(known) === normalizeName(row.name)))
       .map((row) => ({ id: row.id as string | null, name: row.name }));
@@ -50,9 +45,7 @@ export async function GET() {
       {
         isManager,
         owners,
-        customers: (customerRes.data ?? [])
-          .filter((row: any) => !isReportOnlyCustomer(row))
-          .map((row: any) => ({ id: String(row.id), musteri: String(row.musteri) })),
+        customers: customers.map((row: any) => ({ id: String(row.id), musteri: String(row.musteri) })),
         products: products.map((product: any) => ({
           id: String(product.id), code: String(product.code ?? ''), name: String(product.name ?? ''),
           product_type: String(product.product_type ?? 'device'), is_recurring: Boolean(product.is_recurring),

@@ -4,10 +4,11 @@ export const HAVUZ_ACCOUNT_NAME = 'Havuz Account';
 // Kullanıcıya sunulan/izin verilen değerler system_parameters kaynağından gelir.
 export const LEGACY_INTEGRATION_ENUM_VALUES = ['A2A', 'D2D', 'D2D+A2A'] as const;
 
-export function normalizeName(value: unknown) {
+// Ad karşılaştırma anahtarı için tek kaynak: normalizeName (lib/reports/live-board-shared).
+function trimText(value: unknown) {
   return String(value ?? '').trim();
 }
 
 export function isHavuzAccount(value: unknown) {
-  return normalizeName(value).localeCompare(HAVUZ_ACCOUNT_NAME, 'tr', { sensitivity: 'base' }) === 0;
+  return trimText(value).localeCompare(HAVUZ_ACCOUNT_NAME, 'tr', { sensitivity: 'base' }) === 0;
 }

@@ -93,7 +93,7 @@ export async function GET(req: Request) {
 
     let matchedCustomerIds: string[] | null = null;
     if (q || responsible) {
-      let customerQuery = admin.from('musteriler').select('id').limit(1000);
+      let customerQuery = admin.from('musteriler').select('id').limit(10000);
       if (responsible) customerQuery = customerQuery.ilike('sorumlu', escapeIlike(responsible));
       if (q) {
         const needle = escapeIlike(q);
