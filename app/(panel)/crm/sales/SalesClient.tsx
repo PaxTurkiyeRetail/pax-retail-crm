@@ -246,7 +246,64 @@ export default function SalesClient() {
     });
   }, []);
 
+  // Konsinye → Satış: /crm/sales?fromConsignment=id1,id2 gelince "+ Satış Ekle" penceresi müşteri ve
+  // model başına adetle dolu açılır; fiyat/kanal/tarih/sözleşme kullanıcıdan istenir.
+  const [fromConsignment, setFromConsignment] = useState<{ ids: string[]; label: string } | null>(null);
+  const consignmentParam = searchParams?.get('fromConsignment') ?? '';
+  useEffect(() => {
+    if (!consignmentParam) return;
+    const ids = consignmentParam.split(',').filter(Boolean);
+    let cancelled = false;
+    (async () => {
+      const [listRes, optRes] = await Promise.all([
+        fetch('/api/consignments/list', { cache: 'no-store' }),
+        fetch('/api/sales/options', { cache: 'no-store' }),
+      ]);
+      const list = await listRes.json().catch(() => ({}));
+      const opt = await optRes.json().catch(() => ({}));
+      if (cancelled) return;
+      const qs = new URLSearchParams(searchParams?.toString() ?? '');
+      qs.delete('fromConsignment');
+      router.replace(qs.toString() ? `${pathname}?${qs}` : pathname, { scroll: false });
+      if (!listRes.ok || !optRes.ok) { setMsg(list?.message || opt?.message || 'Konsinye kayıtları alınamadı.'); return; }
+      const rows = ((list.rows ?? []) as { id: string; customer_id: string; musteri: string; model: string; status: string }[])
+        .filter((r) => ids.includes(r.id) && r.status === 'active');
+      if (!rows.length) { setMsg('Seçilen konsinye cihazlar artık müşteride görünmüyor; satışa çevrilecek cihaz yok.'); return; }
+      const products = ((opt.products ?? []) as any[]).map((row) => ({
+        id: String(row.id), code: String(row.code ?? ''), name: String(row.name ?? ''),
+        product_type: String(row.product_type ?? 'device'), is_recurring: Boolean(row.is_recurring),
+        rental_monthly_price: row.rental_monthly_price == null ? null : Number(row.rental_monthly_price),
+        usage_type: String(row.usage_type ?? 'both'),
+      })) as ProductOption[];
+      setOptions({
+        customers: ((opt.customers ?? []) as any[]).map((row) => ({ id: String(row.id), musteri: String(row.musteri) })),
+        owners: ((opt.owners ?? []) as any[]).map((row) => ({ id: row.id ? String(row.id) : null, name: String(row.name) })),
+        products,
+      });
+      const norm = (s: string) => s.toLocaleLowerCase('tr-TR').replace(/[^a-z0-9ğüşöçı]/g, '');
+      const counts = new Map<string, number>();
+      for (const r of rows) counts.set(r.model, (counts.get(r.model) ?? 0) + 1);
+      const unmatched: string[] = [];
+      const lines: NewLine[] = [...counts].map(([model, qty]) => {
+        const key = norm(model);
+        const product = products.find((p) => norm(p.name) === key || norm(p.code) === key)
+          ?? products.find((p) => key && (norm(p.name).includes(key) || key.includes(norm(p.name))));
+        if (!product) unmatched.push(model);
+        return { ...newLine(), product_id: product?.id ?? '', quantity: String(qty) };
+      });
+      setNewCustomer(rows[0].customer_id); setNewDate(todayIso()); setNewChannel(''); setNewAgreed(''); setNewContract(emptyContract());
+      setNewNote(`Konsinyeden satışa: ${[...counts].map(([m, q]) => `${q} x ${m}`).join(', ')}`);
+      setNewLines(lines);
+      setFromConsignment({ ids: rows.map((r) => r.id), label: `${rows[0].musteri} — ${[...counts].map(([m, q]) => `${q} ${m}`).join(', ')}` });
+      setCreating(true);
+      setMsg(unmatched.length ? `Katalogda eşleşmeyen model: ${unmatched.join(', ')} — ürünü listeden seçin.` : null);
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [consignmentParam]);
+
   const openCreate = async () => {
+    setFromConsignment(null);
     setCreating(true);
     setMsg(null);
     setNewCustomer(''); setNewDate(todayIso()); setNewChannel(''); setNewNote(''); setNewAgreed(''); setNewLines([newLine()]); setNewContract(emptyContract());
@@ -280,13 +337,16 @@ export default function SalesClient() {
         agreed_amount: !canOverridePrice || newAgreed.trim() === '' ? null : Number(newAgreed),
         lines,
         ...contractPayload(newContract),
+        consignment_ids: fromConsignment?.ids ?? null,
       }),
     });
     const json = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) { setMsg(json?.message || 'Satış kaydı oluşturulamadı.'); return; }
     setCreating(false);
-    setMsg(warningText(json, 'Satış kaydı oluşturuldu.'));
+    const consignmentNote = fromConsignment ? ` ${Number(json.consignments_sold ?? 0)} konsinye cihaz "Satışa Döndü" yapıldı.` : '';
+    setFromConsignment(null);
+    setMsg(warningText(json, `Satış kaydı oluşturuldu.${consignmentNote}`));
     await load();
   }
 
@@ -593,7 +653,12 @@ export default function SalesClient() {
       {creating ? (
         <div style={modalBackdrop} onClick={() => setCreating(false)}>
           <div style={{ ...modalCard, width: 'min(760px, 100%)' }} onClick={(e) => e.stopPropagation()}>
-            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>Satış Ekle (teklifsiz)</h2>
+            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>{fromConsignment ? 'Konsinyeyi Satışa Çevir' : 'Satış Ekle (teklifsiz)'}</h2>
+            {fromConsignment ? (
+              <p style={{ margin: '6px 0 0', fontSize: 13, fontWeight: 700 }}>
+                Konsinye: {fromConsignment.label}. Satış kaydedilince bu {fromConsignment.ids.length} cihaz &quot;Satışa Döndü&quot; olur.
+              </p>
+            ) : null}
             <p style={{ color: 'var(--text-3)', margin: '6px 0 14px', fontSize: 13 }}>
               Teklif oluşturmadan satış kaydı açar. Tutar <b>teklif ekranıyla aynı katalog kademesinden</b> hesaplanır;
               anlaşma fiyatı girersen o ezer. Kayıt ciroya girer.

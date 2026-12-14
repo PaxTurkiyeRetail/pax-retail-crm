@@ -165,6 +165,12 @@ export default function ConsignmentsClient() {
   async function closeRows(list: ConsignmentRow[], next: 'returned' | 'sold', busyKey: string) {
     const targets = list.filter((r) => r.status === 'active');
     if (!targets.length) return;
+    // Satışa çevirme gerçek satış kaydıdır: Satışlar ekranının "+ Satış ekle" penceresi müşteri + cihazlarla
+    // dolu açılır; satış kaydedilince bu cihazlar sunucuda 'sold' olur.
+    if (next === 'sold') {
+      window.location.assign(`/crm/sales?fromConsignment=${targets.map((r) => r.id).join(',')}`);
+      return;
+    }
     const verb = next === 'returned' ? 'iade alındı' : 'satışa döndü';
     const what = targets.length === 1
       ? `${targets[0].model} (${targets[0].serial_no ?? 'seri yok'})`
@@ -187,7 +193,7 @@ export default function ConsignmentsClient() {
         if (!res.ok) throw new Error(`${row.model} (${row.serial_no}): ${json?.message || 'kaydedilemedi.'}`);
         done += 1;
       }
-      setMsg(`${targets[0].musteri}: ${what} ${verb}.${next === 'sold' ? ' Satış kaydını Satışlar sekmesinden girmeyi unutmayın.' : ''}`);
+      setMsg(`${targets[0].musteri}: ${what} ${verb}.`);
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'kaydedilemedi.';
       setMsg(done ? `${done}/${targets.length} cihaz işlendi, kalanı durdu — ${reason}` : reason);
@@ -460,8 +466,14 @@ export default function ConsignmentsClient() {
               <label style={fieldStyle}>
                 <span style={labelStyle}>İlgili Kişi GSM</span>
                 <input
-                  value={formatGsm(form.contact_gsm)}
-                  onChange={(e) => setForm({ ...form, contact_gsm: gsmDigits(e.target.value) })}
+                  // "05" sabit önek: silinemez; yalnız "05" kalırsa alan boş sayılır.
+                  value={formatGsm(form.contact_gsm) || '05'}
+                  onChange={(e) => {
+                    let d = gsmDigits(e.target.value);
+                    if (!d.startsWith('05')) d = `05${d.replace(/^0?5?/, '')}`.slice(0, 11);
+                    setForm({ ...form, contact_gsm: d === '05' ? '' : d });
+                  }}
+                  onFocus={(e) => { const el = e.currentTarget; requestAnimationFrame(() => el.setSelectionRange(el.value.length, el.value.length)); }}
                   inputMode="tel" autoComplete="tel" style={inputStyle} placeholder="05xx xxx xx xx"
                 />
               </label>

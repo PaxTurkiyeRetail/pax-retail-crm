@@ -50,6 +50,8 @@ const createSchema = z.object({
   gmu_start_date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'GMU başlangıç tarihi geçersiz.').nullish().or(z.literal('')),
   gmu_term_years: z.number().int().min(1, 'GMU süresi 1-10 yıl olmalı.').max(10, 'GMU süresi 1-10 yıl olmalı.').nullish(),
   contract_months: z.number().int().min(1, 'Sözleşme süresi 1-240 ay arasında olmalı.').max(240, 'Sözleşme süresi 1-240 ay arasında olmalı.').nullish(),
+  // Konsinyeden satışa: satış oluşunca bu cihazlar 'sold' olur (yalnız aynı müşteri + hâlâ müşteride olanlar).
+  consignment_ids: z.array(z.guid('Konsinye kaydı geçersiz.')).max(500, 'En fazla 500 konsinye cihaz çevrilebilir.').nullish(),
 });
 
 export async function POST(request: Request) {
@@ -113,15 +115,25 @@ export async function POST(request: Request) {
       if (posKind) await applySalePosKindToFirm(result.id);
     }
 
+    let consignmentsSold = 0;
+    if (result.id && input.consignment_ids?.length) {
+      const sold = await db.query(
+        `update public.crm_consignments set status = 'sold', closed_date = $3::date
+          where id = any($1::uuid[]) and customer_id = $2 and status = 'active'`,
+        [input.consignment_ids, input.customer_id, input.sale_date],
+      );
+      consignmentsSold = sold.rowCount ?? 0;
+    }
+
     await tryRecordAuditEvent({
       actorId: me.id, actorEmail: me.email, action: 'sale.created_direct', resourceType: 'sale', resourceId: result.id,
-      after: { customer: customer.musteri, sale_date: input.sale_date, amount: result.amount, device_count: result.deviceCount, sales_channel: input.sales_channel ?? null, source: 'direct', ...contract },
+      after: { customer: customer.musteri, sale_date: input.sale_date, amount: result.amount, device_count: result.deviceCount, sales_channel: input.sales_channel ?? null, source: input.consignment_ids?.length ? 'consignment' : 'direct', consignment_ids: input.consignment_ids ?? null, consignments_sold: consignmentsSold, ...contract },
     });
 
     revalidatePath('/crm/sales');
     // Tutar tutarlılık uyarısı (engellemez) — 045.
     const amountWarnings = result.id ? await saleAmountWarnings(result.id, result.amount, result.deviceCount) : [];
-    return NextResponse.json({ ok: true, ...result, amount_warnings: amountWarnings }, { status: 201 });
+    return NextResponse.json({ ok: true, ...result, consignments_sold: consignmentsSold, amount_warnings: amountWarnings }, { status: 201 });
   } catch (error) {
     return apiErrorResponse(error, 'Satış kaydı oluşturulamadı.');
   }
