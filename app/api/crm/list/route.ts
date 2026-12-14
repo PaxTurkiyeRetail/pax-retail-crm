@@ -298,6 +298,6 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ rows: rowsWithLastStayedPhase, total: filteredTotal, page, pageSize });
   } catch (e: any) {
-    return NextResponse.json({ message: 'Yetkisiz' }, { status: e?.status || 401 });
+    return NextResponse.json({ message: 'Bu işlem için oturum açmanız ve yetkiniz olması gerekir.' }, { status: e?.status || 401 });
   }
 }

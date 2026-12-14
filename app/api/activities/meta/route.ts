@@ -15,7 +15,7 @@ export async function GET(req: Request) {
     const activityContext = url.searchParams.get('activity_context') === 'business_partner' ? 'business_partner' : 'customer';
 
     if (!musteriId || !Number.isFinite(fazNo)) {
-      return NextResponse.json({ message: 'musteri_id ve faz_no gerekli' }, { status: 400 });
+      return NextResponse.json({ message: 'Müşteri ve faz seçimi zorunlu.' }, { status: 400 });
     }
 
     const admin = createPgAdminClient();
@@ -68,6 +68,6 @@ export async function GET(req: Request) {
       partner_owner: phaseStatus?.partner_owner ?? latestWaitingParty?.partner_owner ?? (pipelinePhaseNo === fazNo ? pipeline?.partner_owner ?? null : null),
     });
   } catch (e: any) {
-    return NextResponse.json({ message: 'Yetkisiz' }, { status: e?.status || 401 });
+    return NextResponse.json({ message: 'Bu işlem için oturum açmanız ve yetkiniz olması gerekir.' }, { status: e?.status || 401 });
   }
 }

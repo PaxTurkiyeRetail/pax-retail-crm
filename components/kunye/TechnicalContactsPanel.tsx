@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { TechnicalContact } from '@/lib/technical-contacts';
+import { formatGsm, phoneNumberError } from '@/lib/phone';
 
 const empty = { full_name: '', phone: '', email: '', title: '' };
 export default function TechnicalContactsPanel({ customerId }: { customerId: string }) {
@@ -10,6 +11,7 @@ export default function TechnicalContactsPanel({ customerId }: { customerId: str
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
   const [editing, setEditing] = useState<TechnicalContact | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(empty);
@@ -25,8 +27,18 @@ export default function TechnicalContactsPanel({ customerId }: { customerId: str
   }, [customerId]);
   useEffect(() => { const controller = new AbortController(); void load(controller.signal); return () => controller.abort(); }, [load]);
   async function save(contact?: TechnicalContact) {
-    setBusy(true); setError('');
+    setError(''); setInfo('');
     const target = contact || editing;
+    if (!contact) {
+      const name = form.full_name.trim();
+      if (!name) return setError('Ad Soyad zorunlu.');
+      // Kayıtlı numara değişmediyse eski biçimi kabul et (sunucu da aynı kuralı uygular).
+      const phoneChanged = !target || form.phone.trim() !== (target.phone ?? '');
+      const phoneProblem = phoneChanged ? phoneNumberError(form.phone) : null;
+      if (phoneProblem) return setError(phoneProblem);
+      if (form.email.trim() && !/^[^s@]+@[^s@]+.[^s@]+$/.test(form.email.trim())) return setError('Geçerli bir e-posta adresi girin.');
+    }
+    setBusy(true);
     try {
       const res = await fetch('/api/crm/technical-contacts', {
         method: target ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' },
@@ -35,10 +47,11 @@ export default function TechnicalContactsPanel({ customerId }: { customerId: str
           ...(contact ? { is_active: !contact.is_active } : form) }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message || 'Kayıt tamamlanamadı.');
+      if (!res.ok) throw new Error(data.message || (contact ? 'Yetkili durumu değiştirilemedi.' : target ? 'Teknik yetkili güncellenemedi.' : 'Teknik yetkili eklenemedi.'));
       if (!contact) { setShowForm(false); setEditing(null); setForm(empty); }
+      setInfo(contact ? (contact.is_active ? 'Yetkili pasife alındı.' : 'Yetkili aktifleştirildi.') : target ? 'Teknik yetkili güncellendi.' : 'Teknik yetkili eklendi.');
       await load();
-    } catch (e) { setError(e instanceof Error ? e.message : 'Kayıt tamamlanamadı.'); }
+    } catch (e) { setError(e instanceof Error ? e.message : 'Teknik yetkili kaydedilemedi. Bağlantınızı kontrol edip tekrar deneyin.'); }
     finally { setBusy(false); }
   }
   return <section id="technical-contacts" className="pax-card" style={{ marginTop: 24, minWidth: 0 }} aria-labelledby="technical-contacts-heading">
@@ -51,6 +64,7 @@ export default function TechnicalContactsPanel({ customerId }: { customerId: str
     </div>
     <p>Firma ile yürütülen entegrasyon çalışmalarındaki teknik iletişim kişileri.</p>
     {error && <p role="alert" style={{ color: '#b91c1c' }}>{error}</p>}
+    {info && !error && <p role="status" style={{ color: '#15803d' }}>{info}</p>}
     {loading ? <p role="status">Yükleniyor...</p> : !rows.length && !error ? <p>Henüz teknik yetkili eklenmemiş.</p> : null}
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 16 }}>
       {rows.map(row => <article key={row.id} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 16, minWidth: 0, overflowWrap: 'anywhere' }}>
@@ -68,7 +82,7 @@ export default function TechnicalContactsPanel({ customerId }: { customerId: str
       <fieldset disabled={busy} style={{ border: 0, padding: 0, minWidth: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 12 }}>
         {(['full_name', 'phone', 'email', 'title'] as const).map(field => <label key={field} style={{ minWidth: 0 }}>
           {{ full_name: 'Ad Soyad *', phone: 'Telefon', email: 'E-posta', title: 'Ünvan' }[field]}
-          <input className="pax-input" style={{ width: '100%', minWidth: 0, boxSizing: 'border-box' }} type={field === 'email' ? 'email' : field === 'phone' ? 'tel' : 'text'} required={field === 'full_name'} maxLength={{ full_name: 160, phone: 40, email: 254, title: 120 }[field]} value={form[field]} onChange={e => setForm({ ...form, [field]: e.target.value })} />
+          <input className="pax-input" style={{ width: '100%', minWidth: 0, boxSizing: 'border-box' }} type={field === 'email' ? 'email' : field === 'phone' ? 'tel' : 'text'} inputMode={field === 'phone' ? 'tel' : field === 'email' ? 'email' : undefined} placeholder={field === 'phone' ? '0555 123 45 67' : undefined} required={field === 'full_name'} maxLength={{ full_name: 160, phone: 40, email: 254, title: 120 }[field]} value={form[field]} onChange={e => setForm({ ...form, [field]: field === 'phone' ? formatGsm(e.target.value) : e.target.value })} />
         </label>)}
       </fieldset>
       <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>

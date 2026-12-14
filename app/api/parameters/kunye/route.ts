@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { routeErrorResponse } from '@/lib/quotes/route-error';
 import { requireCrmAccessOrThrow } from '@/lib/authz';
 import { getKunyeOptions } from '@/lib/system-parameters';
 
@@ -11,6 +12,6 @@ export async function GET() {
     const options = await getKunyeOptions();
     return NextResponse.json({ options });
   } catch (error: any) {
-    return NextResponse.json({ message: 'Yetkisiz' }, { status: error?.status || 401 });
+    return routeErrorResponse(error, 'Künye parametreleri alınamadı.');
   }
 }

@@ -111,12 +111,12 @@ export default function UsersClient() {
       const r = await fetch('/api/admin/users', { cache: 'no-store' });
       if (!r.ok) {
         const j = await r.json().catch(() => ({}));
-        throw new Error(j?.message || 'Liste alınamadı');
+        throw new Error(j?.message || 'Kullanıcı listesi alınamadı.');
       }
       const j = await r.json();
       setRows((j.users as AllowedUser[]).map((u) => normalizeWeeklyTargets(u)));
     } catch (e: any) {
-      setErr(e.message || 'Hata');
+      setErr(e?.message || 'Kullanıcı listesi alınamadı.');
     } finally {
       setLoading(false);
     }
@@ -137,11 +137,11 @@ export default function UsersClient() {
       });
       if (!r.ok) {
         const j = await r.json().catch(() => ({}));
-        throw new Error(j?.message || 'Güncellenemedi');
+        throw new Error(j?.message || `${email} kullanıcısı güncellenemedi.`);
       }
       await load();
     } catch (e: any) {
-      setErr(e.message || 'Hata');
+      setErr(e?.message || `${email} kullanıcısı güncellenemedi.`);
     } finally {
       setBusy(false);
     }

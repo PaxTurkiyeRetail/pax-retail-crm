@@ -22,9 +22,9 @@ const EventSchema = z.object({
   occurredAt: z.iso.datetime({ offset: true }),
   crmFirmId: z.guid(),
   productLine: z.enum(['A2A', 'D2D_DLL', 'D2D_JAR']).nullish(),
-  version: z.string().trim().max(64).nullish(),
-  title: z.string().trim().max(200).nullish(),
-  userEmail: z.email().max(254).nullish(),
+  version: z.string().trim().max(64, 'Sürüm en fazla 64 karakter olabilir.').nullish(),
+  title: z.string().trim().max(200, 'Başlık en fazla 200 karakter olabilir.').nullish(),
+  userEmail: z.email('Geçerli bir e-posta girin.').max(254, 'E-posta en fazla 254 karakter olabilir.').nullish(),
   backfill: z.boolean(),
 });
 

@@ -17,12 +17,12 @@ type Ctx = { params: Promise<{ id: string }> };
 const idSchema = z.string().uuid();
 
 const patchSchema = z.object({
-  firma: z.string().trim().min(1, 'Firma adı boş olamaz.').max(FIRM_NAME_MAX).optional(),
-  note: z.string().trim().max(500).nullable().optional(),
-  category: z.enum(CUSTOMER_LIST_CATEGORY_KEYS as [string, ...string[]]).optional(),
-  ownerUserId: z.string().uuid().nullish(),
-  owner: z.string().trim().min(1).max(120).nullish(),
-  beforeId: z.string().uuid().nullable().optional(),
+  firma: z.string().trim().min(1, 'Firma adı boş olamaz.').max(FIRM_NAME_MAX, `Firma adı en fazla ${FIRM_NAME_MAX} karakter olabilir.`).optional(),
+  note: z.string().trim().max(500, 'Not en fazla 500 karakter olabilir.').nullable().optional(),
+  category: z.enum(CUSTOMER_LIST_CATEGORY_KEYS as [string, ...string[]], 'Geçersiz kategori.').optional(),
+  ownerUserId: z.string().uuid('Geçersiz kişi seçimi.').nullish(),
+  owner: z.string().trim().min(1, 'Kişi adı boş olamaz.').max(120, 'Kişi adı en fazla 120 karakter olabilir.').nullish(),
+  beforeId: z.string().uuid('Geçersiz sıra bilgisi.').nullable().optional(),
 }).refine((value) => Object.keys(value).length > 0, 'Değişecek alan yok.');
 
 async function parseId(ctx: Ctx) {

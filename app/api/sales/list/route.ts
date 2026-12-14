@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 import { NextResponse } from 'next/server';
+import { routeErrorResponse } from '@/lib/quotes/route-error';
 import { getUserDepartments, requirePermissionOrThrow, userHasPermission } from '@/lib/authz';
 import { resolveDepartmentFilter } from '@/lib/departments';
 import { parseFilters } from '@/lib/filters/schema';
@@ -59,6 +60,6 @@ export async function GET(request: Request) {
       { headers: { 'Cache-Control': 'no-store, max-age=0' } },
     );
   } catch (e: any) {
-    return NextResponse.json({ message: e?.message || 'Yetkisiz' }, { status: e?.status || 401 });
+    return routeErrorResponse(e, 'Satış listesi alınamadı.');
   }
 }

@@ -60,6 +60,6 @@ export async function GET() {
       businessPartnerActivityAccess: partnerTypeAccess ?? { can_view: false, can_create: false, can_change_phase: false },
     });
   } catch (e: any) {
-    return NextResponse.json({ message: 'Yetkisiz' }, { status: e?.status || 401 });
+    return NextResponse.json({ message: 'Bu işlem için oturum açmanız ve yetkiniz olması gerekir.' }, { status: e?.status || 401 });
   }
 }

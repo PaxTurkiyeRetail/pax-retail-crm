@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     const me = await requireCrmAccessOrThrow();
     const url = new URL(request.url);
     const musteriId = String(url.searchParams.get('id') ?? url.searchParams.get('musteriId') ?? '').trim();
-    if (!musteriId) return NextResponse.json({ message: 'musteriId gerekli' }, { status: 400 });
+    if (!musteriId) return NextResponse.json({ message: 'Müşteri bilgisi eksik. Sayfayı yenileyip tekrar deneyin.' }, { status: 400 });
 
     const admin = createPgAdminClient();
     const { data: musteri, error } = await admin
@@ -68,6 +68,6 @@ export async function GET(request: Request) {
       kunyeStatus: getKunyeStatus({ ...mappedKunye, ...(kunye ?? {}), firma_adi: musteri.musteri, has_kunye_record: Boolean(mappedKunye), customer_type: musteri.customer_type })
     });
   } catch (e: any) {
-    return NextResponse.json({ message: 'Yetkisiz' }, { status: e?.status || 401 });
+    return NextResponse.json({ message: 'Bu işlem için oturum açmanız ve yetkiniz olması gerekir.' }, { status: e?.status || 401 });
   }
 }

@@ -226,6 +226,9 @@ export default function ServiceInvoicesClient() {
     if (!draft.customer_id) { setMsg('Firma seçilmeli.'); return; }
     if (!/^\d{4}-\d{2}$/.test(draft.period)) { setMsg('Ay seçilmeli.'); return; }
     if (!draftTotals.count) { setMsg('En az bir hizmet kalemi girilmeli (adet > 0).'); return; }
+    if (draft.contract_start && draft.contract_end && draft.contract_end < draft.contract_start) { setMsg('Sözleşme bitişi başlangıçtan önce olamaz.'); return; }
+    if (draft.lines.some((line) => line.service_key && Number(line.quantity) > 0 && !(parseMoney(line.unit_price) >= 0))) { setMsg('Birim fiyat geçersiz; 0 veya pozitif bir tutar girin.'); return; }
+    if (draft.lines.some((line) => Number(line.quantity) > 100000)) { setMsg('Adet en fazla 100.000 olabilir.'); return; }
     const kasaRaw = hasKasapos && draft.aktif_kasa != null ? draft.aktif_kasa.trim() : null;
     const kasaValue = kasaRaw === null ? undefined : kasaRaw === '' ? null : Number(kasaRaw);
     const kasaChanged = kasaValue !== undefined && kasaValue !== (selectedCustomer?.aktif_satis_kasasi ?? null);
@@ -252,12 +255,12 @@ export default function ServiceInvoicesClient() {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json?.message || 'Kaydedilemedi.');
+      if (!res.ok) throw new Error(json?.message || 'Hizmet faturası kaydedilemedi.');
       setDraft(null);
       if (kasaChanged) setOptions(null); // firmanın kayıtlı aktif kasa değeri yenilensin
       await load();
     } catch (error) {
-      setMsg(error instanceof Error ? error.message : 'Kaydedilemedi.');
+      setMsg(error instanceof Error ? error.message : 'Hizmet faturası kaydedilemedi.');
     } finally {
       setBusy(false);
     }
@@ -473,7 +476,7 @@ export default function ServiceInvoicesClient() {
               </label>
               <label style={fieldStyle}>
                 <span style={labelStyle}>Fatura no</span>
-                <input value={draft.invoice_no} onChange={(e) => setDraft((prev) => (prev ? { ...prev, invoice_no: e.target.value } : prev))} placeholder="PSX2026000000025" style={inputStyle} />
+                <input value={draft.invoice_no} maxLength={60} onChange={(e) => setDraft((prev) => (prev ? { ...prev, invoice_no: e.target.value } : prev))} placeholder="PSX2026000000025" style={inputStyle} />
               </label>
               <label style={fieldStyle}>
                 <span style={labelStyle}>Fatura tarihi</span>
@@ -565,7 +568,7 @@ export default function ServiceInvoicesClient() {
 
             <label style={{ ...fieldStyle, marginTop: 12 }}>
               <span style={labelStyle}>Not</span>
-              <textarea value={draft.note} onChange={(e) => setDraft((prev) => (prev ? { ...prev, note: e.target.value } : prev))} rows={2} style={{ ...inputStyle, minHeight: 64, padding: 10, resize: 'vertical' }} />
+              <textarea value={draft.note} maxLength={1000} onChange={(e) => setDraft((prev) => (prev ? { ...prev, note: e.target.value } : prev))} rows={2} style={{ ...inputStyle, minHeight: 64, padding: 10, resize: 'vertical' }} />
             </label>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 8, flexWrap: 'wrap' }}>

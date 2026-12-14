@@ -258,7 +258,7 @@ export const marginsSchema = z.object({
 export type MarginsMm = z.infer<typeof marginsSchema>;
 
 export const letterheadSettingsSchema = z.object({
-  name: z.string().min(1).max(120),
+  name: z.string().trim().min(1, 'Antet adı zorunlu.').max(120, 'Antet adı en fazla 120 karakter olabilir.'),
   orientation: z.enum(['portrait', 'landscape']).default('portrait'),
   /** Sayfa kenar boşlukları (içerik bu çerçevede). */
   margins: marginsSchema.default({ top: 15, right: 15, bottom: 15, left: 15 }),
@@ -267,7 +267,7 @@ export const letterheadSettingsSchema = z.object({
   showTitle: z.boolean().default(true),
   showDate: z.boolean().default(true),
   showPageNumbers: z.boolean().default(true),
-  footerText: z.string().max(300).default(''),
+  footerText: z.string().max(300, 'Alt bilgi metni en fazla 300 karakter olabilir.').default(''),
   isDefault: z.boolean().default(false),
 });
 export type LetterheadSettings = z.infer<typeof letterheadSettingsSchema>;

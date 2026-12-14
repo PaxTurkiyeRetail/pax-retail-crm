@@ -63,28 +63,8 @@ export function parseSerials(text: string): string[] {
   return out;
 }
 
-/**
- * GSM yalnız rakam, her zaman 0 ile başlar, en çok 11 hane (0 5xx xxx xx xx).
- * "+90 555…", "90555…", "555…" → "0555…". Kullanıcı 0 yazmak zorunda değil.
- */
-export const GSM_MAX_DIGITS = 11;
-export function gsmDigits(text: string): string {
-  let d = String(text ?? '').replace(/\D/g, '');
-  if (d.startsWith('90') && d.length > 10) d = d.slice(2);
-  if (d && !d.startsWith('0')) d = `0${d}`;
-  return d.slice(0, GSM_MAX_DIGITS);
-}
-
-/** "05551234567" → "0555 123 45 67" (eksik hanede olduğu kadar). */
-export function formatGsm(text: string | null | undefined): string {
-  const d = gsmDigits(text ?? '');
-  return [d.slice(0, 4), d.slice(4, 7), d.slice(7, 9), d.slice(9, 11)].filter(Boolean).join(' ');
-}
-
-/** Geçerli GSM: normalize edilince tam 05xx xxx xx xx. */
-export function isValidGsm(text: string): boolean {
-  return /^05\d{9}$/.test(gsmDigits(text));
-}
+// GSM yardımcıları lib/phone.ts'e taşındı; mevcut importlar için yeniden dışa aktarılır.
+export { GSM_MAX_DIGITS, gsmDigits, formatGsm, isValidGsm } from '@/lib/phone';
 
 export type GroupCount = { key: string; label: string; active: number; overdue: number };
 

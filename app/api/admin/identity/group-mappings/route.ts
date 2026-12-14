@@ -11,9 +11,9 @@ export const revalidate = 0;
 const ROLE_VALUES = ['super_admin', 'admin', 'account_manager', 'itsm', 'user'] as const;
 
 const createSchema = z.object({
-  tenantId: z.string().trim().min(1).max(200),
-  groupId: z.string().trim().min(1).max(200),
-  role: z.enum(ROLE_VALUES),
+  tenantId: z.string().trim().min(1, 'Tenant ID zorunlu.').max(200, 'Tenant ID en fazla 200 karakter olabilir.'),
+  groupId: z.string().trim().min(1, 'Grup ID zorunlu.').max(200, 'Grup ID en fazla 200 karakter olabilir.'),
+  role: z.enum(ROLE_VALUES, 'Geçerli bir rol seçin.'),
 }).strict();
 
 const updateSchema = z.object({

@@ -12,6 +12,7 @@
 // (Satış / Kiralama) ayrı kavramdır, ikisi karıştırılmaz.
 
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { safeFetch } from '@/lib/quotes/safe-fetch';
 import Link from 'next/link';
 import { formatDayShort } from '@/lib/utils';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -261,8 +262,14 @@ export default function SalesClient() {
     }
     if (!newCustomer) { setMsg('Müşteri seçilmeli.'); return; }
     if (!lines.length) { setMsg('En az bir ürün satırı girilmeli.'); return; }
+    if (lines.length > 50) { setMsg('En fazla 50 ürün satırı girilebilir.'); return; }
+    if (lines.some((line) => line.quantity > 100000)) { setMsg('Adet en fazla 100.000 olabilir.'); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(newDate)) { setMsg('Satış tarihi seçilmeli.'); return; }
+    if (canOverridePrice && newAgreed.trim() !== '' && !(Number(newAgreed) >= 0)) { setMsg('Anlaşma tutarı geçersiz; 0 veya pozitif bir tutar girin.'); return; }
+    if (newContract.billing && newContract.ended && newContract.ended < newContract.billing) { setMsg('Sözleşme bitişi fatura başlangıcından önce olamaz.'); return; }
     setBusy(true);
-    const res = await fetch('/api/sales/create', {
+    setMsg(null);
+    const res = await safeFetch('/api/sales/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -279,7 +286,7 @@ export default function SalesClient() {
     setBusy(false);
     if (!res.ok) { setMsg(json?.message || 'Satış kaydı oluşturulamadı.'); return; }
     setCreating(false);
-    setMsg(warningText(json));
+    setMsg(warningText(json, 'Satış kaydı oluşturuldu.'));
     await load();
   }
 
@@ -287,7 +294,7 @@ export default function SalesClient() {
     if (!editing) return;
     setBusy(true);
     setMsg(null);
-    const res = await fetch('/api/sales/update', {
+    const res = await safeFetch('/api/sales/update', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -313,7 +320,7 @@ export default function SalesClient() {
     setBusy(false);
     if (!res.ok) { setMsg(json?.message || 'Satış güncellenemedi.'); return; }
     setEditing(null);
-    setMsg(warningText(json, json?.warning || null));
+    setMsg(warningText(json, json?.warning || 'Satış kaydı güncellendi.'));
     await load();
   }
 
@@ -321,16 +328,17 @@ export default function SalesClient() {
     const target = cancelling;
     if (!target) return;
     setBusy(true);
-    const res = await fetch('/api/sales/cancel', {
+    const res = await safeFetch('/api/sales/cancel', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sale_id: target.id, cancel_reason: cancelReason, reopen }),
     });
     const json = await res.json().catch(() => ({}));
     setBusy(false);
-    if (!res.ok) { setMsg(json?.message || 'İşlem başarısız.'); return; }
+    if (!res.ok) { setMsg(json?.message || 'Satış işlemi tamamlanamadı.'); return; }
     setCancelling(null);
     setCancelReason('');
+    setMsg(reopen ? 'Satış yeniden aktif edildi.' : 'Satış iptal edildi.');
     await load();
   }
 
@@ -572,7 +580,7 @@ export default function SalesClient() {
             <ContractFields value={formContract} onChange={setFormContract} saleDate={formDate} />
             <label style={fieldStyle}>
               <span style={labelStyle}>Not</span>
-              <textarea value={formNote} onChange={(e) => setFormNote(e.target.value)} rows={3} style={{ ...inputStyle, minHeight: 80, padding: 10 }} />
+              <textarea value={formNote} maxLength={1000} onChange={(e) => setFormNote(e.target.value)} rows={3} style={{ ...inputStyle, minHeight: 80, padding: 10 }} />
             </label>
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 8 }}>
               <button onClick={() => setEditing(null)} style={ghostButton} disabled={busy}>Vazgeç</button>
@@ -682,7 +690,7 @@ export default function SalesClient() {
 
             <label style={{ ...fieldStyle, marginTop: 12 }}>
               <span style={labelStyle}>Not</span>
-              <textarea value={newNote} onChange={(e) => setNewNote(e.target.value)} rows={2} style={{ ...inputStyle, minHeight: 64, padding: 10 }} />
+              <textarea value={newNote} maxLength={1000} onChange={(e) => setNewNote(e.target.value)} rows={2} style={{ ...inputStyle, minHeight: 64, padding: 10 }} />
             </label>
 
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 8 }}>
@@ -707,7 +715,7 @@ export default function SalesClient() {
             {cancelling.status === 'active' ? (
               <label style={fieldStyle}>
                 <span style={labelStyle}>İptal Nedeni *</span>
-                <input value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} style={inputStyle} placeholder="Örn. müşteri siparişten vazgeçti" />
+                <input value={cancelReason} maxLength={500} onChange={(e) => setCancelReason(e.target.value)} style={inputStyle} placeholder="Örn. müşteri siparişten vazgeçti" />
               </label>
             ) : null}
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 8 }}>

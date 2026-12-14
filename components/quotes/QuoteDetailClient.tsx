@@ -1,6 +1,7 @@
 'use client';
 
 import type { CSSProperties } from 'react';
+import { safeFetch } from '@/lib/quotes/safe-fetch';
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -219,7 +220,7 @@ export default function QuoteDetailClient({ quoteId }: { quoteId: string }) {
   async function updateStatus(status: 'sent' | 'closed', options?: { closedReason?: string; lossReasonKey?: string; note?: string; movePhase?: boolean }) {
     setBusy(true);
     setMsg(null);
-    const res = await fetch('/api/quotes/status', {
+    const res = await safeFetch('/api/quotes/status', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
       body: JSON.stringify({
@@ -246,6 +247,7 @@ export default function QuoteDetailClient({ quoteId }: { quoteId: string }) {
     setCloseMode(null);
     setCloseNote('');
     await load();
+    setMsg('Teklif durumu güncellendi.');
     router.refresh();
     setBusy(false);
   }
@@ -255,7 +257,7 @@ export default function QuoteDetailClient({ quoteId }: { quoteId: string }) {
     setBusy(true);
     setMsg(null);
 
-    const res = await fetch('/api/quotes/update', {
+    const res = await safeFetch('/api/quotes/update', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
       body: JSON.stringify({
@@ -281,6 +283,7 @@ export default function QuoteDetailClient({ quoteId }: { quoteId: string }) {
 
     setEditMode(false);
     await load();
+    setMsg('Teklif kaydedildi.');
     router.refresh();
     setBusy(false);
   }
@@ -374,7 +377,7 @@ export default function QuoteDetailClient({ quoteId }: { quoteId: string }) {
               </label>
               <label style={{ display: 'grid', gap: 6 }}>
                 <span style={{ fontWeight: 800, fontSize: 13, color: 'var(--text-2)' }}>Sözleşme no</span>
-                <input value={wonContract.contract_no} onChange={(e) => setWonContract({ ...wonContract, contract_no: e.target.value })} style={inputStyle} />
+                <input value={wonContract.contract_no} maxLength={80} onChange={(e) => setWonContract({ ...wonContract, contract_no: e.target.value })} style={inputStyle} />
               </label>
               <label style={{ display: 'grid', gap: 6 }}>
                 <span style={{ fontWeight: 800, fontSize: 13, color: 'var(--text-2)' }}>Sözleşme süresi (ay)</span>
@@ -393,7 +396,7 @@ export default function QuoteDetailClient({ quoteId }: { quoteId: string }) {
             ) : null}
             <label style={{ display: 'grid', gap: 6, marginBottom: 12 }}>
               <span style={{ fontWeight: 800, fontSize: 13, color: 'var(--text-2)' }}>Not (opsiyonel)</span>
-              <textarea value={closeNote} onChange={(e) => setCloseNote(e.target.value)} rows={3} style={{ ...inputStyle, minHeight: 76, padding: 10 }} placeholder="Sipariş / sözleşme bilgisi, teslim planı…" />
+              <textarea value={closeNote} maxLength={1000} onChange={(e) => setCloseNote(e.target.value)} rows={3} style={{ ...inputStyle, minHeight: 76, padding: 10 }} placeholder="Sipariş / sözleşme bilgisi, teslim planı…" />
             </label>
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
               <button onClick={() => setCloseMode(null)} style={ghostButton} disabled={busy}>Vazgeç</button>
@@ -431,7 +434,7 @@ export default function QuoteDetailClient({ quoteId }: { quoteId: string }) {
             </label>
             <label style={{ display: 'grid', gap: 6, marginBottom: 12 }}>
               <span style={{ fontWeight: 800, fontSize: 13, color: 'var(--text-2)' }}>Açıklama *</span>
-              <textarea value={closeNote} onChange={(e) => setCloseNote(e.target.value)} rows={3} style={{ ...inputStyle, minHeight: 76, padding: 10 }} placeholder="Ne oldu? (rakip fiyatı, bütçe kalmadı, karar ertelendi…)" />
+              <textarea value={closeNote} maxLength={1000} onChange={(e) => setCloseNote(e.target.value)} rows={3} style={{ ...inputStyle, minHeight: 76, padding: 10 }} placeholder="Ne oldu? (rakip fiyatı, bütçe kalmadı, karar ertelendi…)" />
             </label>
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
               <button onClick={() => setCloseMode(null)} style={ghostButton} disabled={busy}>Vazgeç</button>
@@ -459,7 +462,7 @@ export default function QuoteDetailClient({ quoteId }: { quoteId: string }) {
             <div className="quote-detail-head-grid" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12 }}>
               <div>
                 <label style={labelStyle}>Senaryo Başlığı</label>
-                <input value={editTitle} onChange={(event) => setEditTitle(event.target.value)} style={{ ...inputStyle, width: '100%' }} />
+                <input value={editTitle} maxLength={200} onChange={(event) => setEditTitle(event.target.value)} style={{ ...inputStyle, width: '100%' }} />
               </div>
               <div>
                 <label style={labelStyle}>Olasılık</label>
@@ -471,7 +474,7 @@ export default function QuoteDetailClient({ quoteId }: { quoteId: string }) {
 
             <div>
               <label style={labelStyle}>İç Not</label>
-              <input value={editNote} onChange={(event) => setEditNote(event.target.value)} style={{ ...inputStyle, width: '100%' }} />
+              <input value={editNote} maxLength={2000} onChange={(event) => setEditNote(event.target.value)} style={{ ...inputStyle, width: '100%' }} />
             </div>
 
             <QuoteGmuFields value={editGmu} onChange={setEditGmu} devices={Number(quote.total_device_count ?? 0)} />

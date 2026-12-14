@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 import { NextResponse } from 'next/server';
+import { routeErrorResponse } from '@/lib/quotes/route-error';
 import { revalidatePath } from 'next/cache';
 import { assertOwnedResourceAccess, requirePermissionOrThrow } from '@/lib/authz';
 import { tryRecordAuditEvent } from '@/lib/audit';
@@ -17,8 +18,9 @@ export async function POST(request: Request) {
     const saleId = String(body.sale_id ?? '').trim();
     const reopen = body.reopen === true;
     const reason = String(body.cancel_reason ?? '').trim();
-    if (!saleId) return NextResponse.json({ message: 'sale_id gerekli' }, { status: 400 });
+    if (!saleId) return NextResponse.json({ message: 'Satış kaydı seçilmeli.' }, { status: 400 });
     if (!reopen && !reason) return NextResponse.json({ message: 'İptal nedeni zorunlu.' }, { status: 400 });
+    if (reason.length > 500) return NextResponse.json({ message: 'İptal nedeni en fazla 500 karakter olabilir.' }, { status: 400 });
 
     const admin = createPgAdminClient();
     const { data: sale } = await admin
@@ -35,7 +37,7 @@ export async function POST(request: Request) {
       : { status: 'cancelled', cancel_reason: reason, cancelled_at: new Date().toISOString(), cancelled_by: actor, updated_by: actor };
 
     const { error } = await admin.from('crm_sales').update(payload).eq('id', saleId);
-    if (error) return NextResponse.json({ message: error.message }, { status: 400 });
+    if (error) { console.error('sales_cancel_error', error); return NextResponse.json({ message: 'Satış iptal durumu kaydedilemedi.' }, { status: 500 }); }
 
     await tryRecordAuditEvent({
       actorId: me.id, actorEmail: me.email, action: reopen ? 'sale.reopened' : 'sale.cancelled',
@@ -45,6 +47,6 @@ export async function POST(request: Request) {
     revalidatePath('/crm/sales');
     return NextResponse.json({ ok: true });
   } catch (e: any) {
-    return NextResponse.json({ message: e?.message || 'Yetkisiz' }, { status: e?.status || 401 });
+    return routeErrorResponse(e, 'Satış iptal işlemi tamamlanamadı.');
   }
 }

@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   try {
     await requireCrmAccessOrThrow();
     const musteriId = new URL(req.url).searchParams.get('musteriId')?.trim();
-    if (!musteriId) return NextResponse.json({ message: 'musteriId gerekli' }, { status: 400 });
+    if (!musteriId) return NextResponse.json({ message: 'Müşteri bilgisi eksik. Sayfayı yenileyip tekrar deneyin.' }, { status: 400 });
     const { data } = await createPgAdminClient().from('musteriler').select('pos_teblig,is_kolu').eq('id', musteriId).maybeSingle();
     const posTeblig = (data as any)?.pos_teblig ?? null;
     return NextResponse.json({ pos_teblig: posTeblig, required: Boolean(data) && !posTeblig && !/bank/i.test(String((data as any)?.is_kolu ?? '')) });
@@ -28,7 +28,7 @@ export async function POST(req: Request) {
     const me = await requireCrmAccessOrThrow();
     const body = (await req.json().catch(() => ({}))) as { musteriId?: unknown; pos_teblig?: unknown };
     const musteriId = String(body.musteriId ?? '').trim();
-    if (!musteriId) return NextResponse.json({ message: 'musteriId gerekli' }, { status: 400 });
+    if (!musteriId) return NextResponse.json({ message: 'Müşteri bilgisi eksik. Sayfayı yenileyip tekrar deneyin.' }, { status: 400 });
     const raw = String(body.pos_teblig ?? '').trim();
     if (raw && !isPosTeblig(raw)) return NextResponse.json({ message: 'Geçersiz EFT-POS / 507 seçimi.' }, { status: 400 });
     const value = raw || null;

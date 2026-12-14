@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 import { NextResponse } from 'next/server';
+import { routeErrorResponse } from '@/lib/quotes/route-error';
 import { applySalePosKindToFirm } from '@/lib/pos-teblig-server';
 import { revalidatePath } from 'next/cache';
 import { requirePermissionOrThrow, userHasPermission } from '@/lib/authz';
@@ -52,7 +53,7 @@ export async function POST(request: Request) {
     const me = await requirePermissionOrThrow('quote.read');
     const body = (await request.json().catch(() => ({}))) as Body;
     const saleId = String(body.sale_id ?? '').trim();
-    if (!saleId) return NextResponse.json({ message: 'sale_id gerekli' }, { status: 400 });
+    if (!saleId) return NextResponse.json({ message: 'Satış kaydı seçilmeli.' }, { status: 400 });
 
     const admin = createPgAdminClient();
     const { data: sale, error: readError } = await admin
@@ -60,7 +61,7 @@ export async function POST(request: Request) {
       .select('id,quote_id,owner_user_id,owner_name,device_count,amount,price_source,status,sale_date,note,sale_type,rental_start_date,rental_end_date,rental_monthly_amount,hardware_amount,sales_channel,source,billing_start_date,contract_no,contract_months,contract_ended_on,pos_kind,gmu_unit_price,gmu_currency,gmu_start_date,gmu_term_years')
       .eq('id', saleId)
       .maybeSingle();
-    if (readError) return NextResponse.json({ message: readError.message }, { status: 400 });
+    if (readError) { console.error('sales_update_read_error', readError); return NextResponse.json({ message: 'Satış kaydı okunamadı.' }, { status: 500 }); }
     if (!sale) return NextResponse.json({ message: 'Satış kaydı bulunamadı.' }, { status: 404 });
     if ((sale as any).status === 'cancelled') return NextResponse.json({ message: 'İptal edilmiş satış düzenlenemez.' }, { status: 409 });
     // Satış kaydını düzenleme (Sinan, 10.09: "düzenleden herkes değiştirebiliyor olsun, sakıncası yok"):
@@ -210,7 +211,7 @@ export async function POST(request: Request) {
     };
 
     const { error } = await admin.from('crm_sales').update(payload).eq('id', saleId);
-    if (error) return NextResponse.json({ message: error.message }, { status: 400 });
+    if (error) { console.error('sales_update_error', error); return NextResponse.json({ message: 'Satış kaydı güncellenemedi.' }, { status: 500 }); }
     if ((payload as any).pos_kind) await applySalePosKindToFirm(saleId);
     // Teklife bağlı satışta kalem adetleri teklifin ölçeklenmesiyle aynı oranda güncellenir (030).
     if (quoteId && body.device_count != null && deviceCount !== Number((sale as any).device_count ?? 0)) {
@@ -239,6 +240,6 @@ export async function POST(request: Request) {
         : pricedFully ? null : 'Bazı satırlar için katalog kademesi bulunamadı; o satırlar teklifteki birim fiyatla hesaplandı.',
     });
   } catch (e: any) {
-    return NextResponse.json({ message: e?.message || 'Yetkisiz' }, { status: e?.status || 401 });
+    return routeErrorResponse(e, 'Satış kaydı güncellenemedi.');
   }
 }

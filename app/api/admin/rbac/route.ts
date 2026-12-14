@@ -9,9 +9,9 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 const updateSchema = z.object({
-  roleKey: z.enum(['admin', 'account_manager', 'itsm', 'user']),
-  permissionKey: z.string().trim().min(3).max(100),
-  granted: z.boolean(),
+  roleKey: z.enum(['admin', 'account_manager', 'itsm', 'user'], 'Geçerli bir rol seçin.'),
+  permissionKey: z.string().trim().min(3, 'Yetki anahtarı geçersiz.').max(100, 'Yetki anahtarı en fazla 100 karakter olabilir.'),
+  granted: z.boolean('Yetki durumu (açık/kapalı) belirtilmeli.'),
 }).strict();
 
 export async function GET() {

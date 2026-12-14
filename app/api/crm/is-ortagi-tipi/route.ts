@@ -15,7 +15,7 @@ export async function POST(req: Request) {
     const me = await requireCrmAccessOrThrow();
     const body = (await req.json().catch(() => ({}))) as { musteriId?: unknown; is_ortagi_tipi?: unknown };
     const musteriId = String(body.musteriId ?? '').trim();
-    if (!musteriId) return NextResponse.json({ message: 'musteriId gerekli' }, { status: 400 });
+    if (!musteriId) return NextResponse.json({ message: 'Müşteri bilgisi eksik. Sayfayı yenileyip tekrar deneyin.' }, { status: 400 });
 
     const value = String(body.is_ortagi_tipi ?? '').trim();
     if (!ALLOWED_VALUES.includes(value)) {

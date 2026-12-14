@@ -7,7 +7,7 @@ import { createPgAdminClient } from "@/lib/pg/admin";
 import { customerNameKey, similarCustomerNames } from '@/lib/customer-name';
 import { db } from '@/lib/db';
 import { CustomerNameConflictError, withCustomerNameGuard } from '@/lib/customer-name-conflict';
-import { HAVUZ_ACCOUNT_NAME, LEGACY_INTEGRATION_ENUM_VALUES } from "@/lib/crm";
+import { CUSTOMER_NAME_MAX, HAVUZ_ACCOUNT_NAME, LEGACY_INTEGRATION_ENUM_VALUES } from "@/lib/crm";
 import { resolveCustomerTypeForSector } from "@/lib/report-only-customers";
 import { assertActiveParameterValue } from "@/lib/system-parameters";
 
@@ -38,7 +38,7 @@ export async function POST(req: Request) {
         me = await requirePermissionOrThrow('customer.create');
     } catch (e: any) {
         return NextResponse.json(
-            { message: "Yetkisiz" },
+            { message: "Müşteri eklemek için yetkiniz yok." },
             { status: e?.status || 401 }
         );
     }
@@ -50,9 +50,12 @@ export async function POST(req: Request) {
     const musteri = (body.musteri ?? "").trim().toLocaleUpperCase('tr-TR');
     if (!musteri) {
         return NextResponse.json(
-            { message: "musteri gerekli" },
+            { message: "Müşteri adı zorunlu." },
             { status: 400 }
         );
+    }
+    if (musteri.length > CUSTOMER_NAME_MAX) {
+        return NextResponse.json({ message: `Müşteri adı en fazla ${CUSTOMER_NAME_MAX} karakter olabilir.` }, { status: 400 });
     }
 
     const admin = createPgAdminClient();
@@ -151,13 +154,16 @@ export async function POST(req: Request) {
         sorumlu = String(ownerUser.full_name ?? ownerUser.email ?? '').trim();
     } else if (canAssign && !requestedOwnerUserId && requestedOwner !== myName) {
         // Eski istemciler için geçici uyumluluk. Yeni UI her zaman UUID yollar.
-        const { data: ownerUser, error: ownerError } = await admin
+        // Ad veya e-posta ile eşleme: değer filtre metnine gömülmez, iki ayrı eq sorgusu yapılır.
+        const findOwner = (column: 'full_name' | 'email') => admin
             .from('allowed_users')
             .select('id,full_name,email')
             .eq('is_active', true)
-            .or(`full_name.eq.${requestedOwner},email.eq.${requestedOwner}`)
+            .eq(column, requestedOwner)
             .limit(1)
             .maybeSingle();
+        let { data: ownerUser, error: ownerError } = await findOwner('full_name');
+        if (!ownerError && !ownerUser) ({ data: ownerUser, error: ownerError } = await findOwner('email'));
         if (ownerError) return NextResponse.json({ message: ownerError.message }, { status: 500 });
         if (!ownerUser) return NextResponse.json({ message: 'Sorumlu aktif bir kullanıcı olmalıdır.' }, { status: 400 });
         ownerUserId = String(ownerUser.id);

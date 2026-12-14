@@ -1,4 +1,7 @@
 export const HAVUZ_ACCOUNT_NAME = 'Havuz Account';
+/** Müşteri adı ve aktivite notu üst sınırları (API ve formlar aynı değeri kullanır). */
+export const CUSTOMER_NAME_MAX = 200;
+export const ACTIVITY_NOTE_MAX = 4000;
 
 // Eski PostgreSQL enum kolonuna çift yazım için teknik uyumluluk listesi.
 // Kullanıcıya sunulan/izin verilen değerler system_parameters kaynağından gelir.

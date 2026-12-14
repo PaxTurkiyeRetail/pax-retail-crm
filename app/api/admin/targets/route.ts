@@ -19,9 +19,11 @@ const valueSchema = z.union([z.number(), z.string(), z.null()]).optional();
 const codeKeys = Object.fromEntries(TARGET_CODES.map((code) => [code, valueSchema])) as Record<(typeof TARGET_CODES)[number], typeof valueSchema>;
 const quarterKeys = Object.fromEntries(TARGET_CODES.map((code) => [code, z.array(valueSchema).length(4).optional()])) as Record<(typeof TARGET_CODES)[number], z.ZodOptional<z.ZodArray<typeof valueSchema>>>;
 
+const yearSchema = z.number('Yıl sayı olmalı.').int('Yıl tam sayı olmalı.').min(2024, 'Yıl 2024 veya sonrası olmalı.').max(2100, 'Yıl 2100 veya öncesi olmalı.');
+
 const saveSchema = z.object({
-  year: z.number().int().min(2024).max(2100),
-  userId: z.string().uuid(),
+  year: yearSchema,
+  userId: z.string().uuid('Kullanıcı seçilmeli.'),
   weeklyTotal: valueSchema,
   yearly: z.object(codeKeys).partial().optional(),
   quarterly: z.object(quarterKeys).partial().optional(),
@@ -40,7 +42,7 @@ export async function GET(request: Request) {
 }
 
 const companySchema = z.object({
-  year: z.number().int().min(2024).max(2100),
+  year: yearSchema,
   values: z.object(codeKeys).partial(),
 });
 

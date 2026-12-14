@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { routeErrorResponse } from '@/lib/quotes/route-error';
 import { requirePermissionOrThrow, userHasPermission } from '@/lib/authz';
 import { createPgAdminClient } from '@/lib/pg/admin';
 import { addDaysToIsoDate, getTurkeyTodayIso, isMissingRelationError } from '@/lib/quotes/service';
@@ -135,6 +136,6 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ rows: pagedRows, ownerOptions, onboardingNeeded: false, total, page, pageSize });
   } catch (e: any) {
-    return NextResponse.json({ message: 'Yetkisiz' }, { status: e?.status || 401 });
+    return routeErrorResponse(e, 'Teklif listesi alınamadı.');
   }
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { routeErrorResponse } from '@/lib/quotes/route-error';
 import { requirePermissionOrThrow, userHasPermission } from '@/lib/authz';
 import { createPgAdminClient } from '@/lib/pg/admin';
 import { addDaysToIsoDate, buildQuoteSummaryText, ensureCustomerExistsOrThrow, getQuoteCatalog, getTurkeyTodayIso, isMissingRelationError, resolveQuoteLines, type QuoteLineInput } from '@/lib/quotes/service';
@@ -30,7 +31,10 @@ export async function POST(request: Request) {
     const note = String(body.note ?? '').trim() || null;
 
     if (!customerId) return NextResponse.json({ message: 'Müşteri seçimi zorunlu.' }, { status: 400 });
+    if (!Number.isInteger(probability) || probability < 0 || probability > 100) return NextResponse.json({ message: 'Olasılık 0-100 arasında tam sayı olmalı.' }, { status: 400 });
     await assertActiveParameterValue('quote_probability', String(probability));
+    if (note && note.length > 2000) return NextResponse.json({ message: 'Not en fazla 2000 karakter olabilir.' }, { status: 400 });
+    if (opportunityTitle && opportunityTitle.length > 200) return NextResponse.json({ message: 'Fırsat başlığı en fazla 200 karakter olabilir.' }, { status: 400 });
     if (!items.length) return NextResponse.json({ message: 'En az bir teklif satırı girilmeli.' }, { status: 400 });
     const gmu = parseQuoteGmu(body as Record<string, unknown>);
     if ('error' in gmu) return NextResponse.json({ message: gmu.error }, { status: 400 });
@@ -67,7 +71,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ ok: true, id: quote.id, quote_no: quote.quote_no, status: quote.status, activity_id: quote.activity_id });
   } catch (e: any) {
-    if (isMissingRelationError(e)) return NextResponse.json({ message: 'quote_module_not_setup' }, { status: 400 });
-    return NextResponse.json({ message: e?.message || 'İşlem başarısız' }, { status: e?.status || 500 });
+    if (isMissingRelationError(e)) return NextResponse.json({ message: 'Teklif modülü kurulmamış; yöneticinize başvurun.' }, { status: 400 });
+    return routeErrorResponse(e, 'Teklif oluşturulamadı.');
   }
 }

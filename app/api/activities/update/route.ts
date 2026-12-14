@@ -5,6 +5,7 @@ import { createPgAdminClient } from '@/lib/pg/admin';
 import { normalizeDurum } from '@/lib/activities/presentation';
 import { completeActivitiesForSamePhase } from '@/lib/activity-phase-completion';
 import { activityScopeForChannel, affectsPhaseForChannel, isTechnicalChannel } from '@/lib/activity-channels';
+import { ACTIVITY_NOTE_MAX } from '@/lib/crm';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -23,15 +24,15 @@ export async function POST(req: Request) {
   try {
     me = await requireAnyPermissionOrThrow(['activity.update.own', 'activity.update.any']);
   } catch (e: any) {
-    return NextResponse.json({ message: 'Yetkisiz' }, { status: e?.status || 401 });
+    return NextResponse.json({ message: 'Bu işlem için oturum açmanız ve yetkiniz olması gerekir.' }, { status: e?.status || 401 });
   }
 
   const actor = String(me.full_name ?? me.email ?? '').trim();
-  if (!actor) return NextResponse.json({ message: 'Kullanıcı kimliği bulunamadı' }, { status: 400 });
+  if (!actor) return NextResponse.json({ message: 'Kullanıcı kimliği bulunamadı. Lütfen yeniden giriş yapın.' }, { status: 400 });
 
   const body = (await req.json().catch(() => ({}))) as Body;
   const activity_id = String(body.activity_id ?? '').trim();
-  if (!activity_id) return NextResponse.json({ message: 'activity_id gerekli' }, { status: 400 });
+  if (!activity_id) return NextResponse.json({ message: 'Aktivite bilgisi eksik. Sayfayı yenileyip tekrar deneyin.' }, { status: 400 });
 
   const admin = createPgAdminClient();
   const { data: found, error: foundErr } = await admin
@@ -41,9 +42,13 @@ export async function POST(req: Request) {
     .single();
 
   if (foundErr || !found) {
-    return NextResponse.json({ message: foundErr?.message || 'Aktivite bulunamadı' }, { status: 404 });
+    return NextResponse.json({ message: 'Aktivite bulunamadı.' }, { status: 404 });
   }
-  assertOwnedResourceAccess({ user: me, resource: { owner_user_id: found.created_by_user_id, owner_email: found.created_by_email, owner_name: found.created_by }, ownPermission: 'activity.update.own', anyPermission: 'activity.update.any' });
+  try {
+    assertOwnedResourceAccess({ user: me, resource: { owner_user_id: found.created_by_user_id, owner_email: found.created_by_email, owner_name: found.created_by }, ownPermission: 'activity.update.own', anyPermission: 'activity.update.any' });
+  } catch (error: any) {
+    return NextResponse.json({ message: 'Bu aktiviteyi düzenleme yetkiniz yok.' }, { status: error?.status || 403 });
+  }
 
   const payload: Record<string, unknown> = {};
 
@@ -60,13 +65,14 @@ export async function POST(req: Request) {
   if (body.activity_status !== undefined) {
     const nextStatus = normalizeDurum(body.activity_status);
     if (!nextStatus) {
-      return NextResponse.json({ message: 'Geçersiz faz durumu' }, { status: 400 });
+      return NextResponse.json({ message: 'Geçersiz faz durumu.' }, { status: 400 });
     }
     payload.durum = nextStatus;
   }
 
   if (body.notlar !== undefined) {
     const note = String(body.notlar ?? '').trim();
+    if (note.length > ACTIVITY_NOTE_MAX) return NextResponse.json({ message: `Not en fazla ${ACTIVITY_NOTE_MAX} karakter olabilir.` }, { status: 400 });
     payload.notlar = note || null;
   }
 

@@ -17,7 +17,7 @@ const bodySchema = z.object({
   page: z.unknown().optional(),
   definitionId: z.string().uuid().optional(),
   definition: z.unknown().optional(),
-  title: z.string().trim().min(1).max(120).optional(),
+  title: z.string().trim().min(1, 'PDF başlığı boş olamaz.').max(120, 'PDF başlığı en fazla 120 karakter olabilir.').optional(),
   values: z.record(z.string(), z.unknown()).default({}),
   /** uuid → o antet; null → antetsiz; verilmezse sayfanın anteti, o da yoksa varsayılan. */
   letterheadId: z.string().uuid().nullable().optional(),

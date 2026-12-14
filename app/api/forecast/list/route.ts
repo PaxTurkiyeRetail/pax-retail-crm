@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { routeErrorResponse } from '@/lib/quotes/route-error';
 import { requirePermissionOrThrow, userHasPermission } from '@/lib/authz';
 import { db } from '@/lib/db';
 import { isReportOnlyCustomer } from '@/lib/report-only-customers';
@@ -156,6 +157,6 @@ export async function GET(request: Request) {
       onboardingNeeded: false,
     });
   } catch (error: any) {
-    return NextResponse.json({ message: error?.message || 'Forecast listesi alinamadi.' }, { status: error?.status || 500 });
+    return routeErrorResponse(error, 'Forecast listesi alınamadı.');
   }
 }

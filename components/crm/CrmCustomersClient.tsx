@@ -17,7 +17,7 @@ import type { FilterOption, PageFilterConfig } from '@/lib/filters/schema';
 import { DEPARTMENT_LABELS, type Department } from '@/lib/departments';
 import { resolveOwner } from '@/lib/reports/owner-filter';
 import CustomersHero from '@/components/crm/CustomersHero';
-import { HAVUZ_ACCOUNT_NAME } from '@/lib/crm';
+import { CUSTOMER_NAME_MAX, HAVUZ_ACCOUNT_NAME } from '@/lib/crm';
 import { PSEUDO_OWNERS } from '@/lib/reports/live-board-shared';
 
 // Kişi hesabı olmayan grup sahipleri (Havuz ayrı seçenek): Account Atama ile aynı liste.
@@ -500,6 +500,8 @@ export default function CrmCustomersClient({ ownerOptions, allowedDepartments }:
   async function saveCustomer() {
     setMsg(null);
     if (!musteri.trim()) return setMsg('Müşteri adı zorunlu.');
+    if (musteri.trim().length > CUSTOMER_NAME_MAX) return setMsg(`Müşteri adı en fazla ${CUSTOMER_NAME_MAX} karakter olabilir.`);
+    if (!/[p{L}p{N}]/u.test(musteri)) return setMsg('Müşteri adı harf veya rakam içermelidir.');
     if (!sorumlu.trim()) return setMsg('Sorumlu seçmek zorunlu.');
     if (mode === 'create' && !newPosTeblig && !/bank/i.test(isKolu)) return setMsg('EFT-POS / 507 seçimi zorunlu.');
     if (canManageClassification && !hasCustomerRole && !hasBusinessPartnerRole) {
@@ -546,9 +548,9 @@ export default function CrmCustomersClient({ ownerOptions, allowedDepartments }:
         j = await res.json().catch(() => ({}));
       }
       if (!res.ok) {
-        const errorMessage = j?.message || 'Kayıt sırasında hata oluştu.';
+        const errorMessage = j?.message || (mode === 'create' ? 'Müşteri eklenemedi.' : 'Müşteri güncellenemedi.');
         setMsg(errorMessage);
-        appToast.error('Kayıt başarısız', errorMessage);
+        appToast.error('Müşteri kaydedilemedi', errorMessage);
         return;
       }
 
@@ -579,12 +581,12 @@ export default function CrmCustomersClient({ ownerOptions, allowedDepartments }:
       resetForm();
       await Promise.all([loadRows(1), loadStats()]);
       setPage(1);
-      const successMessage = mode === 'create' ? 'Müşteri eklendi.' : (j?.message ?? 'Müşteri güncelleme talebi işlendi.');
+      const successMessage = mode === 'create' ? `Müşteri eklendi: ${musteri.trim().toLocaleUpperCase('tr-TR')}.` : (j?.message ?? 'Müşteri bilgileri kaydedildi.');
       setMsg(successMessage);
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Kayıt sırasında hata oluştu.';
+      const errorMessage = error instanceof Error ? error.message : 'Müşteri kaydedilemedi. Bağlantınızı kontrol edip tekrar deneyin.';
       setMsg(errorMessage);
-      appToast.error('Kayıt başarısız', errorMessage);
+      appToast.error('Müşteri kaydedilemedi', errorMessage);
     } finally {
       setBusySave(false);
     }
@@ -1210,8 +1212,8 @@ export default function CrmCustomersClient({ ownerOptions, allowedDepartments }:
 
             <div className="grid">
               <label className="field" style={{ gridColumn: '1 / -1' }}>
-                <span className="label">Müşteri adı</span>
-                <input className="input" value={musteri} onChange={(e) => setMusteri(e.target.value)} />
+                <span className="label">Müşteri adı *</span>
+                <input className="input" value={musteri} onChange={(e) => setMusteri(e.target.value)} maxLength={CUSTOMER_NAME_MAX} required aria-required="true" />
               </label>
 
               <label className="field">

@@ -2,17 +2,33 @@ import { z } from 'zod';
 import type { AllowedUser, OwnedResource } from '@/lib/authz';
 import { isResourceOwner } from '@/lib/resource-ownership';
 import { userHasPermission } from '@/lib/permissions';
+import { formatGsm, phoneNumberError } from '@/lib/phone';
 
-const optionalText = (max: number) => z.string().trim().max(max).nullable().transform(v => v || null);
+export const TECHNICAL_CONTACT_LIMITS = { full_name: 160, email: 254, title: 120, phone: 40 } as const;
+
+/** Telefon boş olabilir; doluysa 0 ile başlayan 11 hane (0xxx xxx xx xx). */
+export const technicalContactPhoneError = phoneNumberError;
+
+/** Yeni/değişen telefonu doğrular ve 0555 123 45 67 biçimine getirir; hata mesajını döner. */
+export function normalizeTechnicalContactPhone(text: string | null | undefined): { value: string | null; error: string | null } {
+  const raw = String(text ?? '').trim();
+  const error = phoneNumberError(raw);
+  return { value: error || !raw ? null : formatGsm(raw), error };
+}
+
+const optionalText = (max: number, label: string) => z.string().trim().max(max, `${label} en fazla ${max} karakter olabilir.`).nullable().transform(v => v || null);
 export const technicalContactFields = z.object({
-  full_name: z.string().trim().min(1, 'Ad Soyad gereklidir.').max(160),
-  phone: z.string().trim().max(40).regex(/^[+\d\s().-]*$/, 'Telefon numarasını kontrol edin.').nullable().transform(v => v || null),
-  email: z.string().trim().pipe(z.union([z.literal(''), z.email().max(254)])).nullable().transform(v => v ? v.toLowerCase() : null),
-  title: optionalText(120),
+  full_name: z.string('Ad Soyad zorunlu.').trim().min(1, 'Ad Soyad zorunlu.').max(TECHNICAL_CONTACT_LIMITS.full_name, `Ad Soyad en fazla ${TECHNICAL_CONTACT_LIMITS.full_name} karakter olabilir.`),
+  // Biçim kontrolü route'ta: PATCH'te kayıtlı (eski) numara değişmeden gelirse reddedilmez.
+  phone: z.string().trim().max(TECHNICAL_CONTACT_LIMITS.phone, 'Telefon numarası çok uzun.').nullable().transform(v => v || null),
+  email: z.string().trim().pipe(z.union([z.literal(''), z.email('Geçerli bir e-posta adresi girin.').max(TECHNICAL_CONTACT_LIMITS.email, 'E-posta adresi çok uzun.')])).nullable().transform(v => v ? v.toLowerCase() : null),
+  title: optionalText(TECHNICAL_CONTACT_LIMITS.title, 'Unvan'),
 });
-export const createTechnicalContactSchema = technicalContactFields.extend({ customer_id: z.uuid() });
+const customerId = z.uuid('Geçersiz firma kimliği.');
+export const createTechnicalContactSchema = technicalContactFields.extend({ customer_id: customerId });
 export const updateTechnicalContactSchema = technicalContactFields.partial().extend({
-  id: z.uuid(), customer_id: z.uuid(), expected_version: z.number().int().positive(), is_active: z.boolean().optional(),
+  id: z.uuid('Geçersiz teknik yetkili kimliği.'), customer_id: customerId,
+  expected_version: z.number('Kayıt sürümü eksik. Listeyi yenileyin.').int().positive(), is_active: z.boolean().optional(),
 }).refine(v => ['full_name', 'phone', 'email', 'title', 'is_active'].some(k => k in v), 'Güncellenecek alan yok.');
 
 export type TechnicalContact = {

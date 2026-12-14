@@ -49,7 +49,7 @@ export default function CrmApprovalsClient() {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setMsg(json?.message || 'İşlem tamamlanamadı.');
+        setMsg(json?.message || (action === 'approve' ? 'Talep onaylanamadı.' : 'Talep reddedilemedi.'));
         return;
       }
       setMsg(action === 'approve' ? 'Talep onaylandı.' : 'Talep reddedildi.');

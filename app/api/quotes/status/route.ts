@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { routeErrorResponse } from '@/lib/quotes/route-error';
 import { applySalePosKindToFirm } from '@/lib/pos-teblig-server';
 import { saleGmuFromQuote } from '@/lib/quotes/gmu';
 import { parseContractFields } from '@/lib/sales/contract';
@@ -37,6 +38,7 @@ export async function POST(request: Request) {
     const status = String(body.status ?? '').trim().toLowerCase();
     const closedReason = body.closed_reason ? String(body.closed_reason).trim().toLowerCase() : null;
     const closeNote = String(body.close_note ?? '').trim();
+    if (closeNote.length > 1000) return NextResponse.json({ message: 'Açıklama en fazla 1000 karakter olabilir.' }, { status: 400 });
     const lossReasonKey = String(body.loss_reason_key ?? '').trim();
     const moveToOrderPhase = body.move_to_order_phase !== false;
     // Satışa dönüşte sözleşme/fatura alanları (satış ekranıyla aynı kurallar). Boş olanlar satışta sonradan girilir.
@@ -57,7 +59,7 @@ export async function POST(request: Request) {
     if (agreedAmount != null && (!Number.isFinite(agreedAmount) || agreedAmount < 0)) return NextResponse.json({ message: 'Anlaşılan tutar geçersiz.' }, { status: 400 });
     const saleDateRaw = String(contractIn.sale_date ?? '').trim();
     if (saleDateRaw && !/^\d{4}-\d{2}-\d{2}$/.test(saleDateRaw)) return NextResponse.json({ message: 'Satış tarihi geçersiz.' }, { status: 400 });
-    if (!quoteId) return NextResponse.json({ message: 'quote_id gerekli' }, { status: 400 });
+    if (!quoteId) return NextResponse.json({ message: 'Teklif seçilmeli.' }, { status: 400 });
     if (!['draft', 'sent', 'closed'].includes(status)) return NextResponse.json({ message: 'Geçersiz durum.' }, { status: 400 });
     const isLosing = status === 'closed' && ['lost', 'expired', 'no_interest'].includes(String(closedReason ?? ''));
     if (isLosing && !closeNote) {
@@ -238,6 +240,6 @@ ${closeNoteBlock}` : closeNoteBlock;
     revalidatePath('/crm/sales');
     return NextResponse.json({ ok: true, activity_id: activityId, sale_id: saleId, phase_moved: phaseMoved });
   } catch (e: any) {
-    return NextResponse.json({ message: e?.message || 'İşlem başarısız' }, { status: e?.status || 500 });
+    return routeErrorResponse(e, 'Teklif durumu güncellenemedi.');
   }
 }

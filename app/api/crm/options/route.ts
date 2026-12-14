@@ -101,6 +101,6 @@ export async function GET() {
       defaultPageSize: Math.min(100, Math.max(10, Number(defaultPageSizeRaw) || 25)),
     });
   } catch (e: any) {
-    return NextResponse.json({ message: 'Yetkisiz' }, { status: e?.status || 401 });
+    return NextResponse.json({ message: 'Bu işlem için oturum açmanız ve yetkiniz olması gerekir.' }, { status: e?.status || 401 });
   }
 }

@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 import { NextResponse } from 'next/server';
+import { routeErrorResponse } from '@/lib/quotes/route-error';
 import { requireQuoteCatalogReadOrThrow } from '@/lib/authz';
 import { createPgAdminClient } from '@/lib/pg/admin';
 import { isMissingRelationError } from '@/lib/quotes/service';
@@ -27,6 +28,6 @@ export async function GET() {
       { headers: { 'Cache-Control': 'no-store, max-age=0' } },
     );
   } catch (e: any) {
-    return NextResponse.json({ message: e?.message || 'Yetkisiz' }, { status: e?.status || 401 });
+    return routeErrorResponse(e, 'Ürün kataloğu alınamadı.');
   }
 }

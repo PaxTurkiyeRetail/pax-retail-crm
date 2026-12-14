@@ -11,14 +11,14 @@ type Body = { activity_id?: string };
 
 export async function POST(req: Request) {
   let me: Awaited<ReturnType<typeof requireAnyPermissionOrThrow>>;
-  try { me = await requireAnyPermissionOrThrow(['activity.update.own', 'activity.update.any']); } catch (e: any) { return NextResponse.json({ message: 'Yetkisiz' }, { status: e?.status || 401 }); }
+  try { me = await requireAnyPermissionOrThrow(['activity.update.own', 'activity.update.any']); } catch (e: any) { return NextResponse.json({ message: 'Bu işlem için oturum açmanız ve yetkiniz olması gerekir.' }, { status: e?.status || 401 }); }
 
   const actor = String(me.full_name ?? me.email ?? '').trim();
-  if (!actor) return NextResponse.json({ message: 'Kullanıcı kimliği bulunamadı' }, { status: 400 });
+  if (!actor) return NextResponse.json({ message: 'Kullanıcı kimliği bulunamadı. Lütfen yeniden giriş yapın.' }, { status: 400 });
 
   const body = (await req.json().catch(() => ({}))) as Body;
   const activity_id = String(body.activity_id ?? '').trim();
-  if (!activity_id) return NextResponse.json({ message: 'activity_id gerekli' }, { status: 400 });
+  if (!activity_id) return NextResponse.json({ message: 'Aktivite bilgisi eksik. Sayfayı yenileyip tekrar deneyin.' }, { status: 400 });
 
   const admin = createPgAdminClient();
   const { data: found, error: foundErr } = await admin.from('pipeline_eventleri').select('id,musteri_id,faz_no,iteration_no,owner,durum,created_by,created_by_user_id,created_by_email,activity_scope,affects_phase').eq('id', activity_id).single();

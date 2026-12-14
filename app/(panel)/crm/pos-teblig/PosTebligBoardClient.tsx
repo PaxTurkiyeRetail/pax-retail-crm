@@ -58,10 +58,10 @@ export default function PosTebligBoardClient() {
         body: JSON.stringify({ musteriId: id, pos_teblig: value }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.message || 'Kaydedilemedi.');
+      if (!res.ok) throw new Error(data?.message || 'POS tebliğ durumu kaydedilemedi.');
     } catch (err) {
       setItems((list) => list.map((i) => (i.id === id ? prev : i)));
-      setMsg(`${item.musteri ?? 'Firma'}: ${err instanceof Error ? err.message : 'Kaydedilemedi.'}`);
+      setMsg(`${item.musteri ?? 'Firma'}: ${err instanceof Error && err.message ? err.message : 'POS tebliğ durumu kaydedilemedi.'}`);
     } finally {
       setBusy((s) => { const n = new Set(s); n.delete(id); return n; });
     }

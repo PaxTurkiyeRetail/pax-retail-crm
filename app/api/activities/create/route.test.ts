@@ -82,7 +82,7 @@ describe('activity edits through the create endpoint', () => {
   it('allows an authorized owner past the guard into normal phase validation', async () => {
     const response = await POST(request());
     expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ message: 'faz_no gerekli' });
+    expect(await response.json()).toEqual({ message: 'Faz seçimi zorunlu.' });
   });
   it('rejects a contact belonging to another firm before writing', async () => {
     state.integrationEnabled = true;
@@ -108,7 +108,7 @@ describe('activity edits through the create endpoint', () => {
     const id = '11111111-1111-4111-8111-111111111111';
     state.contact = { id, customer_id: 'firm-a', is_active: false };
     state.existing!.technical_contact_id = id;
-    expect(await (await POST(request({ kanal: 'Entegrasyon Süreci', technical_contact_id: id }))).json()).toEqual({ message: 'faz_no gerekli' });
+    expect(await (await POST(request({ kanal: 'Entegrasyon Süreci', technical_contact_id: id }))).json()).toEqual({ message: 'Faz seçimi zorunlu.' });
   });
   it('persists a valid contact on a new integration activity', async () => {
     state.integrationEnabled = true;

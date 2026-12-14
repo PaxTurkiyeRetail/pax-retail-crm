@@ -52,10 +52,10 @@ function GroupMappingsTab() {
     try {
       const r = await fetch('/api/admin/identity/group-mappings', { cache: 'no-store' });
       const j = await r.json();
-      if (!r.ok) throw new Error(j?.error?.message ?? j?.message ?? 'Yüklenemedi.');
+      if (!r.ok) throw new Error(j?.error?.message ?? j?.message ?? 'Grup eşlemeleri yüklenemedi.');
       setMappings(j.mappings ?? []);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Yüklenemedi.');
+      setError(e instanceof Error ? e.message : 'Grup eşlemeleri yüklenemedi.');
     } finally {
       setLoading(false);
     }
@@ -67,6 +67,8 @@ function GroupMappingsTab() {
 
   async function createMapping(e: React.FormEvent) {
     e.preventDefault();
+    if (!tenantId.trim()) { setError('Tenant ID zorunlu.'); return; }
+    if (!groupId.trim()) { setError('Grup ID zorunlu.'); return; }
     setBusy(true);
     setError(null);
     try {
@@ -75,14 +77,14 @@ function GroupMappingsTab() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ tenantId: tenantId.trim(), groupId: groupId.trim(), role }),
       });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j?.error?.message ?? j?.message ?? 'Oluşturulamadı.');
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j?.error?.message ?? j?.message ?? 'Grup eşlemesi oluşturulamadı.');
       setTenantId('');
       setGroupId('');
       setRole('user');
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Oluşturulamadı.');
+      setError(e instanceof Error ? e.message : 'Grup eşlemesi oluşturulamadı.');
     } finally {
       setBusy(false);
     }
@@ -98,10 +100,10 @@ function GroupMappingsTab() {
         body: JSON.stringify({ id, ...payload }),
       });
       const j = await r.json();
-      if (!r.ok) throw new Error(j?.error?.message ?? j?.message ?? 'Güncellenemedi.');
+      if (!r.ok) throw new Error(j?.error?.message ?? j?.message ?? 'Grup eşlemesi güncellenemedi.');
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Güncellenemedi.');
+      setError(e instanceof Error ? e.message : 'Grup eşlemesi güncellenemedi.');
     } finally {
       setBusy(false);
     }
@@ -118,10 +120,10 @@ function GroupMappingsTab() {
         body: JSON.stringify({ id: m.id }),
       });
       const j = await r.json();
-      if (!r.ok) throw new Error(j?.error?.message ?? j?.message ?? 'Silinemedi.');
+      if (!r.ok) throw new Error(j?.error?.message ?? j?.message ?? 'Grup eşlemesi silinemedi.');
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Silinemedi.');
+      setError(e instanceof Error ? e.message : 'Grup eşlemesi silinemedi.');
     } finally {
       setBusy(false);
     }
@@ -136,11 +138,11 @@ function GroupMappingsTab() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
           <label style={{ display: 'grid', gap: 4 }}>
             <span style={{ fontSize: 12, color: '#64748b' }}>Tenant ID</span>
-            <input required value={tenantId} onChange={(e) => setTenantId(e.target.value)} placeholder="Entra Tenant ID" style={{ padding: 8, borderRadius: 8, border: '1px solid #d1d5db' }} />
+            <input required maxLength={200} value={tenantId} onChange={(e) => setTenantId(e.target.value)} placeholder="Entra Tenant ID" style={{ padding: 8, borderRadius: 8, border: '1px solid #d1d5db' }} />
           </label>
           <label style={{ display: 'grid', gap: 4 }}>
             <span style={{ fontSize: 12, color: '#64748b' }}>Entra Group Object ID</span>
-            <input required value={groupId} onChange={(e) => setGroupId(e.target.value)} placeholder="Grup Object ID (GUID)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d1d5db' }} />
+            <input required maxLength={200} value={groupId} onChange={(e) => setGroupId(e.target.value)} placeholder="Grup Object ID (GUID)" style={{ padding: 8, borderRadius: 8, border: '1px solid #d1d5db' }} />
           </label>
           <label style={{ display: 'grid', gap: 4 }}>
             <span style={{ fontSize: 12, color: '#64748b' }}>Rol</span>
@@ -237,10 +239,10 @@ function EffectivePermissionsTab() {
     try {
       const r = await fetch(`/api/admin/identity/effective-permissions?email=${encodeURIComponent(email.trim())}`, { cache: 'no-store' });
       const j = await r.json();
-      if (!r.ok) throw new Error(j?.error?.message ?? j?.message ?? 'Sorgulanamadı.');
+      if (!r.ok) throw new Error(j?.error?.message ?? j?.message ?? 'Kullanıcı kimlik bilgisi sorgulanamadı.');
       setResult(j);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Sorgulanamadı.');
+      setError(e instanceof Error ? e.message : 'Kullanıcı kimlik bilgisi sorgulanamadı.');
     } finally {
       setLoading(false);
     }

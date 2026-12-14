@@ -16,7 +16,7 @@ const forbidden = (m = 'Bu işlem için yetkiniz yok') => Object.assign(new Erro
 
 export const savePageSchema = z.object({
   visibility: z.enum(['private', 'roles', 'everyone']).default('private'),
-  sharedRoles: z.array(z.string().regex(/^[a-z_]{1,40}$/)).max(10).default([]),
+  sharedRoles: z.array(z.string().regex(/^[a-z_]{1,40}$/, 'Paylaşılan rol geçersiz.')).max(10, 'En fazla 10 rolle paylaşılabilir.').default([]),
   letterheadId: z.string().uuid().nullable().optional(),
   isTemplate: z.boolean().optional(),
   page: z.unknown(),

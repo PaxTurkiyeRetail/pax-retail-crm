@@ -27,15 +27,20 @@ export function ReportAutomationPanel({pageId,onStatus}:{pageId:string;onStatus?
     setBusy(true);setError('');
     try {
       const res=await fetch(url,{method,headers:{'content-type':'application/json'},body:body?JSON.stringify(body):undefined});
-      const json=await res.json();if(!res.ok) throw new Error(json.error?.message??'İşlem başarısız');
+      const json=await res.json().catch(()=>({}));if(!res.ok) throw new Error(json.error?.message??json.message??'Plan işlemi tamamlanamadı, tekrar deneyin.');
       const message=json.data?.detail??'Plan kaydedildi';setMessage(message);onStatus?.(message);
       await reload();return true;
-    } catch(e) {setError(e instanceof Error?e.message:'İşlem başarısız');return false;} finally{requestInFlight.current=false;setBusy(false);}
+    } catch(e) {setError(e instanceof Error?e.message:'Plan işlemi tamamlanamadı, tekrar deneyin.');return false;} finally{requestInFlight.current=false;setBusy(false);}
   }
   async function save() {
     const selected=data.metrics.find(m=>`${m.widgetId}|${m.column}`===metric);
-    if(kind==='alert'&&!selected) {setError('Sayısal metrik seçin');return;}
-    if(!firstRun||!Number.isFinite(new Date(firstRun).getTime())) {setError('İlk çalışma zamanı seçin');return;}
+    setMessage('');
+    if(!name.trim()) {setError('Plan adı zorunlu.');return;}
+    if(!Number.isInteger(hours)||hours<1||hours>720) {setError('Tekrar aralığı 1–720 saat arasında tam sayı olmalı.');return;}
+    if(kind==='alert'&&!selected) {setError('Alarm için sayısal metrik seçin.');return;}
+    if(kind==='alert'&&!Number.isFinite(threshold)) {setError('Alarm eşiği geçerli bir sayı olmalı.');return;}
+    if(!firstRun||!Number.isFinite(new Date(firstRun).getTime())) {setError('İlk çalışma zamanı seçin.');return;}
+    if(!editing&&new Date(firstRun).getTime()<Date.now()-60_000) {setError('İlk çalışma zamanı geçmişte olamaz.');return;}
     const input:AutomationInput={pageId,name,kind,intervalHours:hours,format,active:true,firstRunAt:new Date(firstRun).toISOString(),alert:kind==='alert'&&selected?{widgetId:selected.widgetId,column:selected.column,op,threshold}:undefined};
     if(await action('/api/report-builder/automations'+(editing?'/'+editing:''),editing?'PATCH':'POST',input))setEditing(null);
   }

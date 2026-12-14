@@ -19,7 +19,7 @@ export async function GET() {
     if (error) return NextResponse.json({ message: error.message }, { status: 500 });
     return NextResponse.json({ rows: data ?? [] });
   } catch (e: any) {
-    return NextResponse.json({ message: 'Yetkisiz' }, { status: e?.status || 401 });
+    return NextResponse.json({ message: 'Bu işlem için oturum açmanız ve yetkiniz olması gerekir.' }, { status: e?.status || 401 });
   }
 }
 
@@ -30,7 +30,7 @@ export async function POST(req: Request) {
     const requestId = String(body.requestId ?? '').trim();
     const action = String(body.action ?? '').trim();
     const note = String(body.note ?? '').trim() || null;
-    if (!requestId) return NextResponse.json({ message: 'requestId gerekli' }, { status: 400 });
+    if (!requestId) return NextResponse.json({ message: 'Talep bilgisi eksik.' }, { status: 400 });
     if (!['approve', 'reject'].includes(action)) return NextResponse.json({ message: 'Geçersiz aksiyon' }, { status: 400 });
 
     const admin = createPgAdminClient();
@@ -65,6 +65,6 @@ export async function POST(req: Request) {
     if (requestUpdateError) return NextResponse.json({ message: requestUpdateError.message }, { status: 400 });
     return NextResponse.json({ ok: true });
   } catch (e: any) {
-    return NextResponse.json({ message: 'Yetkisiz' }, { status: e?.status || 401 });
+    return NextResponse.json({ message: 'Bu işlem için oturum açmanız ve yetkiniz olması gerekir.' }, { status: e?.status || 401 });
   }
 }

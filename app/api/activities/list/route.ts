@@ -251,6 +251,6 @@ export async function GET(req: Request) {
 
     return NextResponse.json({ rows: paged, total, page, pageSize, serverToday });
   } catch (e: any) {
-    return NextResponse.json({ message: 'Yetkisiz' }, { status: e?.status || 401 });
+    return NextResponse.json({ message: 'Bu işlem için oturum açmanız ve yetkiniz olması gerekir.' }, { status: e?.status || 401 });
   }
 }

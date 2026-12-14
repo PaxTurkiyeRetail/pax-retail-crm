@@ -22,25 +22,27 @@ import { createDirectSale, saleAmountWarnings } from '@/lib/quotes/sales-service
 
 const lineSchema = z.object({
   product_id: z.string().uuid('Ürün seçilmeli.'),
-  quantity: z.number().int().min(1).max(100000),
-  sale_type: z.enum(['sale', 'rental']).optional(),
-  manual_unit_price: z.number().positive('Özel birim fiyat sıfırdan büyük olmalıdır.').nullish(),
-  rental_start_date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
-  rental_end_date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
+  quantity: z.number('Adet sayı olmalı.').int('Adet tam sayı olmalı.').min(1, 'Adet en az 1 olmalı.').max(100000, 'Adet en fazla 100.000 olabilir.'),
+  sale_type: z.enum(['sale', 'rental'], 'Satış tipi geçersiz.').optional(),
+  manual_unit_price: z.number('Özel birim fiyat sayı olmalı.').positive('Özel birim fiyat sıfırdan büyük olmalıdır.').nullish(),
+  rental_start_date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Kiralama başlangıç tarihi geçersiz.').nullish(),
+  rental_end_date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Kiralama bitiş tarihi geçersiz.').nullish(),
 }).refine((line) => line.sale_type !== 'rental' || line.manual_unit_price == null, {
   message: 'Özel birim satış fiyatı kiralama satırında kullanılamaz.', path: ['manual_unit_price'],
+}).refine((line) => !line.rental_start_date || !line.rental_end_date || line.rental_end_date >= line.rental_start_date, {
+  message: 'Kiralama bitiş tarihi başlangıçtan önce olamaz.', path: ['rental_end_date'],
 });
 
 const createSchema = z.object({
   customer_id: z.string().uuid('Müşteri seçilmeli.'),
   sale_date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Satış tarihi geçersiz.'),
-  sales_channel: z.string().trim().max(80).nullish(),
-  note: z.string().trim().max(1000).nullish(),
-  agreed_amount: z.number().min(0).nullish(),
-  lines: z.array(lineSchema).min(1, 'En az bir ürün satırı girilmeli.').max(50),
+  sales_channel: z.string().trim().max(80, 'Satış kanalı en fazla 80 karakter olabilir.').nullish(),
+  note: z.string().trim().max(1000, 'Not en fazla 1000 karakter olabilir.').nullish(),
+  agreed_amount: z.number('Anlaşma tutarı sayı olmalı.').min(0, 'Anlaşma tutarı negatif olamaz.').nullish(),
+  lines: z.array(lineSchema).min(1, 'En az bir ürün satırı girilmeli.').max(50, 'En fazla 50 ürün satırı girilebilir.'),
   // Sözleşme / faturalama (054) — hepsi opsiyonel; boş fatura başlangıcı raporda satış tarihine düşer.
   billing_start_date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fatura başlangıç tarihi geçersiz.').nullish().or(z.literal('')),
-  contract_no: z.string().trim().max(80).nullish(),
+  contract_no: z.string().trim().max(80, 'Sözleşme no en fazla 80 karakter olabilir.').nullish(),
   contract_ended_on: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Sözleşme bitiş tarihi geçersiz.').nullish().or(z.literal('')),
   pos_kind: z.enum(['eft_pos', 'vuk507']).nullish().or(z.literal('')),
   gmu_unit_price: z.number().min(0, 'GMU ücreti geçersiz.').nullish(),

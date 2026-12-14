@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { routeErrorResponse } from '@/lib/quotes/route-error';
 import { requireAnyPermissionOrThrow, userHasPermission } from '@/lib/authz';
 import { db } from '@/lib/db';
 import { isMissingForecastRelation } from '@/lib/forecast';
@@ -13,7 +14,8 @@ export async function POST(request: Request) {
     const id = String(body.id ?? '').trim();
     const canSeeAll = userHasPermission(me, 'forecast.write.any');
 
-    if (!id) return NextResponse.json({ message: 'Forecast id zorunlu.' }, { status: 400 });
+    if (!id) return NextResponse.json({ message: 'Forecast kaydı seçilmeli.' }, { status: 400 });
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return NextResponse.json({ message: 'Forecast kaydı geçersiz; listeyi yenileyip tekrar deneyin.' }, { status: 400 });
     const expected = body.expected_updated_at;
     if (expected !== undefined && (typeof expected !== 'string' || expected.length > 80 || !Number.isFinite(Date.parse(expected)))) {
       return NextResponse.json({ message: 'Forecast sürümü geçersiz. Raporu yenileyin.' }, { status: 400 });
@@ -27,9 +29,9 @@ export async function POST(request: Request) {
       [id],
     );
     const row = existing.rows[0];
-    if (!row) return NextResponse.json({ message: 'Forecast kaydi bulunamadi.' }, { status: 404 });
+    if (!row) return NextResponse.json({ message: 'Forecast kaydı bulunamadı.' }, { status: 404 });
     if (!canSeeAll && String(row.owner_user_id ?? '') !== me.id) {
-      return NextResponse.json({ message: 'Bu forecast kaydini silme yetkiniz yok.' }, { status: 403 });
+      return NextResponse.json({ message: 'Bu forecast kaydını silme yetkiniz yok.' }, { status: 403 });
     }
 
     try {
@@ -49,6 +51,6 @@ export async function POST(request: Request) {
       throw error;
     }
   } catch (error: any) {
-    return NextResponse.json({ message: error?.message || 'Forecast silinemedi.' }, { status: error?.status || 500 });
+    return routeErrorResponse(error, 'Forecast silinemedi.');
   }
 }

@@ -5,7 +5,13 @@ import { requireAllowedUserOrThrow, type AllowedUser } from '@/lib/authz';
 import { db } from '@/lib/db';
 import { recordAuditEvent } from '@/lib/audit';
 import { ApiError, apiErrorResponse, parseJsonBody } from '@/lib/http/api-error';
-import { canManageTechnicalContacts, canReadTechnicalContacts, createTechnicalContactSchema, updateTechnicalContactSchema } from '@/lib/technical-contacts';
+import { canManageTechnicalContacts, canReadTechnicalContacts, createTechnicalContactSchema, normalizeTechnicalContactPhone, updateTechnicalContactSchema } from '@/lib/technical-contacts';
+
+function validPhone(value: string | null) {
+  const { value: phone, error } = normalizeTechnicalContactPhone(value);
+  if (error) throw new ApiError('VALIDATION_ERROR', error, 400);
+  return phone;
+}
 
 export const dynamic = 'force-dynamic';
 const columns = 'id,customer_id,full_name,phone,email,title,is_active,version';
@@ -29,7 +35,7 @@ function errorResponse(error: unknown) {
 export async function GET(request: Request) {
   try {
     const user = await requireAllowedUserOrThrow();
-    const customerId = z.uuid().parse(new URL(request.url).searchParams.get('customer_id'));
+    const customerId = z.uuid('Geçersiz firma kimliği.').parse(new URL(request.url).searchParams.get('customer_id'));
     const customer = await customerAccess(db, user, customerId);
     // Inactive contacts remain available to display historical activity links.
     const result = await db.query(`select ${columns} from public.customer_technical_contacts where customer_id=$1 order by is_active desc,full_name,id`, [customerId]);
@@ -42,6 +48,7 @@ export async function POST(request: Request) {
   try {
     const user = await requireAllowedUserOrThrow();
     const input = await parseJsonBody(request, createTechnicalContactSchema);
+    input.phone = validPhone(input.phone);
     client = await db.connect();
     await client.query('begin');
     await customerAccess(client, user, input.customer_id, true);
@@ -68,6 +75,8 @@ export async function PATCH(request: Request) {
     const before = (await client.query(`select ${columns} from public.customer_technical_contacts where id=$1 and customer_id=$2 for update`, [input.id, input.customer_id])).rows[0];
     if (!before) throw new ApiError('NOT_FOUND', 'Teknik yetkili bulunamadı.', 404);
     if (before.version !== input.expected_version) throw new ApiError('VERSION_CONFLICT', 'Bu kişi başka bir kullanıcı tarafından güncellendi. Listeyi yenileyip tekrar deneyin.', 409);
+    // Kayıtlı numara aynen geri gelirse dokunma (eski yurt dışı/serbest numaralar korunur).
+    if (input.phone !== undefined && input.phone !== before.phone) input.phone = validPhone(input.phone);
     const next = { ...before, ...input };
     const { rows: [row] } = await client.query(
       `update public.customer_technical_contacts set full_name=$3,phone=$4,email=$5,title=$6,is_active=$7,

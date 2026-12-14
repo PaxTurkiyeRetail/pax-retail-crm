@@ -14,14 +14,14 @@ import { CUSTOMER_LIST_CATEGORY_KEYS, FIRM_NAME_MAX, type CustomerListPayload } 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-const categorySchema = z.enum(CUSTOMER_LIST_CATEGORY_KEYS as [string, ...string[]]);
+const categorySchema = z.enum(CUSTOMER_LIST_CATEGORY_KEYS as [string, ...string[]], 'Geçersiz kategori.');
 
 const createSchema = z.object({
   category: categorySchema,
-  ownerUserId: z.string().uuid().nullish(),
-  owner: z.string().trim().min(1).max(120).nullish(),
-  firma: z.string().trim().min(1, 'Firma adı boş olamaz.').max(FIRM_NAME_MAX),
-  note: z.string().trim().max(500).nullish(),
+  ownerUserId: z.string().uuid('Geçersiz kişi seçimi.').nullish(),
+  owner: z.string().trim().min(1, 'Kişi adı boş olamaz.').max(120, 'Kişi adı en fazla 120 karakter olabilir.').nullish(),
+  firma: z.string().trim().min(1, 'Firma adı boş olamaz.').max(FIRM_NAME_MAX, `Firma adı en fazla ${FIRM_NAME_MAX} karakter olabilir.`),
+  note: z.string().trim().max(500, 'Not en fazla 500 karakter olabilir.').nullish(),
 }).refine((value) => Boolean(value.ownerUserId || value.owner), 'Kişi seçilmeli.');
 
 export async function GET() {

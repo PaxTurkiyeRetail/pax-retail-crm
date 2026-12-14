@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { routeErrorResponse } from '@/lib/quotes/route-error';
 import { revalidatePath } from 'next/cache';
 import { requireQuoteCatalogAccessOrThrow } from '@/lib/authz';
 import { createPgAdminClient } from '@/lib/pg/admin';
@@ -52,6 +53,6 @@ export async function POST(request: Request) {
     if (error) return NextResponse.json({ message: error.message }, { status: 400 });
     return NextResponse.json({ ok: true, rule: data });
   } catch (e: any) {
-    return NextResponse.json({ message: e?.message || 'Yetkisiz' }, { status: e?.status || 401 });
+    return routeErrorResponse(e, 'Fiyat kuralı kaydedilemedi.');
   }
 }

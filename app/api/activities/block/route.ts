@@ -19,7 +19,7 @@ export async function POST(req: Request) {
     const note = normalizeText(body?.note);
 
     if (!activityId) {
-      return NextResponse.json({ message: 'activity_id gerekli' }, { status: 400 });
+      return NextResponse.json({ message: 'Aktivite bilgisi eksik. Sayfayı yenileyip tekrar deneyin.' }, { status: 400 });
     }
 
     const admin = createPgAdminClient();
@@ -57,6 +57,6 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ row: data });
   } catch (e: any) {
-    return NextResponse.json({ message: 'Yetkisiz' }, { status: e?.status || 401 });
+    return NextResponse.json({ message: 'Bu işlem için oturum açmanız ve yetkiniz olması gerekir.' }, { status: e?.status || 401 });
   }
 }

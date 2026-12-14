@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { routeErrorResponse } from '@/lib/quotes/route-error';
 import { assertOwnedResourceAccess, requireCrmAccessOrThrow } from '@/lib/authz';
 import { createPgAdminClient } from '@/lib/pg/admin';
 import { formatMoney, getQuoteDetailById, isMissingRelationError } from '@/lib/quotes/service';
@@ -11,7 +12,7 @@ export async function GET(request: Request) {
     const me = await requireCrmAccessOrThrow();
     const url = new URL(request.url);
     const quoteId = String(url.searchParams.get('quoteId') ?? '').trim();
-    if (!quoteId) return NextResponse.json({ message: 'quoteId gerekli' }, { status: 400 });
+    if (!quoteId) return NextResponse.json({ message: 'Teklif seçilmeli.' }, { status: 400 });
 
     const admin = createPgAdminClient();
     const detail = await getQuoteDetailById(admin, quoteId).catch((error) => {
@@ -37,6 +38,6 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ quote: enriched });
   } catch (e: any) {
-    return NextResponse.json({ message: e?.message || 'İşlem başarısız' }, { status: e?.status || 500 });
+    return routeErrorResponse(e, 'Teklif detayı alınamadı.');
   }
 }

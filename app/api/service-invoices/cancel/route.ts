@@ -9,7 +9,7 @@ import { ApiError, apiErrorResponse, parseJsonBody } from '@/lib/http/api-error'
 import { cancelServiceInvoice } from '@/lib/sales/service-invoices';
 
 // İptal: kayıt silinmez, status='cancelled' (ciro/eksik-ay kontrolünden düşer; geçmiş okunabilir).
-const cancelSchema = z.object({ id: z.string().uuid(), reason: z.string().trim().max(500).nullish() });
+const cancelSchema = z.object({ id: z.string().uuid('Fatura seçilmeli.'), reason: z.string().trim().max(500, 'İptal nedeni en fazla 500 karakter olabilir.').nullish() });
 
 export async function POST(request: Request) {
   try {

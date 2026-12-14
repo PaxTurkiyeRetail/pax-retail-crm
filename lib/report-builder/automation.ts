@@ -35,13 +35,14 @@ export async function listAutomations(user: ReportUser, pageId: string) {
   return {items:items.rows,runs:history,mailConfigured:isMailConfigured(),metrics};
 }
 export async function saveAutomation(user: ReportUser, input: AutomationInput, id?: string) {
+  if(!id && Date.parse(input.firstRunAt) < Date.now() - 60_000) throw Object.assign(new Error('İlk çalışma zamanı geçmişte olamaz.'),{status:400});
   const page=await ownedPage(user,input.pageId);
   if(input.alert) {
     const widget=page.page.widgets.find(w=>w.id===input.alert?.widgetId);
-    if(!widget || !('query' in widget)) throw Object.assign(new Error('Veri bileşeni bulunamadı'),{status:400});
+    if(!widget || !('query' in widget)) throw Object.assign(new Error('Alarm için seçilen veri bileşeni bulunamadı.'),{status:400});
     // Verify the selected metric against a fresh result under the owner scope.
     const data=await runPage(user,page.page,{},[widget.id]);
-    if(data[widget.id]?.result?.rows.length!==1 || !data[widget.id]?.result?.columns.some(c=>c.key===input.alert?.column && c.type==='number'&&c.role!=='dimension')) throw Object.assign(new Error('Tek satırlı sayısal metrik seçin'),{status:400});
+    if(data[widget.id]?.result?.rows.length!==1 || !data[widget.id]?.result?.columns.some(c=>c.key===input.alert?.column && c.type==='number'&&c.role!=='dimension')) throw Object.assign(new Error('Alarm için tek satırlı sayısal bir metrik seçin.'),{status:400});
   }
   const params=[input.pageId,user.id,input.name,input.kind,input.intervalHours,input.firstRunAt,input.format,input.active,JSON.stringify({alert:input.alert,permissionCeiling:[...user.permissions]})];
   const result=id ? await db.query(`update public.report_page_automations set name=$3,kind=$4,interval_hours=$5,next_run_at=$6,format=$7,is_active=$8,config=$9::jsonb,last_condition=false,updated_at=now() where page_id=$1 and owner_user_id=$2 and id=$10 returning *`,[...params,id]) : await db.query(`insert into public.report_page_automations(page_id,owner_user_id,name,kind,interval_hours,next_run_at,format,is_active,config) values($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb) returning *`,params);

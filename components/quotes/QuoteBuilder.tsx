@@ -131,11 +131,11 @@ export default function QuoteBuilder({ showHero = false }: Props) {
           })),
         }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json?.message || 'Teklif kaydedilemedi');
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json?.message || 'Teklif kaydedilemedi.');
       router.push(`/crm/quotes/${json.id}`);
       router.refresh();
-    } catch (err: any) { setError(err.message); setSaving(null); }
+    } catch (err: any) { setError(err?.message || 'Teklif kaydedilemedi; bağlantınızı kontrol edip tekrar deneyin.'); setSaving(null); }
   };
 
   if (!loaded) {
@@ -175,7 +175,7 @@ export default function QuoteBuilder({ showHero = false }: Props) {
 
         <div>
           <label className="pax-label" style={{ display: 'block', marginBottom: 8 }}>Senaryo Başlığı *</label>
-          <input type="text" value={opportunityTitle} onChange={(e) => setOpportunityTitle(e.target.value)} className="pax-input" placeholder="Örn: Mağaza içi EFT POS dönüşümü" required style={{ width: '100%', minHeight: 48, fontSize: 16 }} />
+          <input type="text" value={opportunityTitle} maxLength={200} onChange={(e) => setOpportunityTitle(e.target.value)} className="pax-input" placeholder="Örn: Mağaza içi EFT POS dönüşümü" required style={{ width: '100%', minHeight: 48, fontSize: 16 }} />
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
@@ -187,7 +187,7 @@ export default function QuoteBuilder({ showHero = false }: Props) {
           </div>
           <div>
             <label className="pax-label" style={{ display: 'block', marginBottom: 8 }}>İç Not</label>
-            <input type="text" value={note} onChange={(e) => setNote(e.target.value)} className="pax-input" placeholder="Opsiyonel" style={{ width: '100%', minHeight: 48, fontSize: 16 }} />
+            <input type="text" value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} className="pax-input" placeholder="Opsiyonel" style={{ width: '100%', minHeight: 48, fontSize: 16 }} />
           </div>
         </div>
       </div>

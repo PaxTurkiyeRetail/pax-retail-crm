@@ -44,22 +44,22 @@ export function parseForecastPricing(
   product?: { rental_monthly_price?: number | string | null; usage_type?: unknown; is_recurring?: unknown; name?: unknown } | null,
 ): { ok: true; value: ForecastPricing } | { ok: false; message: string } {
   const rawType = String(input.sale_type ?? '').trim().toLowerCase();
-  if (rawType && rawType !== 'sale' && rawType !== 'rental') return { ok: false, message: 'Satış tipi gecersiz (sale | rental).' };
+  if (rawType && rawType !== 'sale' && rawType !== 'rental') return { ok: false, message: 'Satış tipi geçersiz (satış veya kiralama seçin).' };
   const saleType: ForecastSaleType = rawType === 'rental' ? 'rental' : 'sale';
   if (product && !productAllowsSaleType(product, saleType)) {
     return { ok: false, message: usageTypeError(String(product.name ?? 'Ürün'), saleType) };
   }
 
   const unitPrice = optionalNumber(input.unit_price);
-  if (unitPrice === 'invalid' || (unitPrice != null && unitPrice < 0)) return { ok: false, message: 'Birim fiyat gecersiz.' };
+  if (unitPrice === 'invalid' || (unitPrice != null && unitPrice < 0)) return { ok: false, message: 'Birim fiyat geçersiz; 0 veya pozitif bir tutar girin.' };
 
   let rentalMonthlyPrice: number | null = null;
   if (saleType === 'rental') {
     const given = optionalNumber(input.rental_monthly_price);
-    if (given === 'invalid' || (given != null && given <= 0)) return { ok: false, message: 'Aylik kira pozitif sayi olmali.' };
+    if (given === 'invalid' || (given != null && given <= 0)) return { ok: false, message: 'Aylık kira pozitif bir sayı olmalı.' };
     const catalog = optionalNumber(product?.rental_monthly_price);
     rentalMonthlyPrice = given ?? (catalog !== 'invalid' && catalog != null && catalog > 0 ? catalog : null);
-    if (rentalMonthlyPrice == null) return { ok: false, message: 'Kiralama satirinda aylik kira zorunlu (urunun katalog kira tarifesi yok).' };
+    if (rentalMonthlyPrice == null) return { ok: false, message: 'Kiralama satırında aylık kira zorunlu (ürünün katalog kira tarifesi yok).' };
   }
 
   return {

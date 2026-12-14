@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { routeErrorResponse } from '@/lib/quotes/route-error';
 import { requireAnyPermissionOrThrow, userHasPermission } from '@/lib/authz';
 import { db } from '@/lib/db';
 import { createPgAdminClient } from '@/lib/pg/admin';
@@ -58,7 +59,7 @@ export async function POST(request: Request) {
     const ownerName = String(me.full_name ?? '').trim();
     const canSeeAll = userHasPermission(me, 'forecast.write.any');
 
-    if (!customerId) return NextResponse.json({ message: 'Musteri secimi zorunlu.' }, { status: 400 });
+    if (!customerId) return NextResponse.json({ message: 'Müşteri seçimi zorunlu.' }, { status: 400 });
 
     const items = normalizeItems(body).map((item, index) => ({
       index: index + 1,
@@ -73,20 +74,20 @@ export async function POST(request: Request) {
       pricing: null as ForecastPricing | null,
     }));
 
-    if (!items.length) return NextResponse.json({ message: 'En az bir forecast satiri girilmeli.' }, { status: 400 });
-    if (items.length > 50) return NextResponse.json({ message: 'Tek kayitta en fazla 50 forecast satiri eklenebilir.' }, { status: 400 });
+    if (!items.length) return NextResponse.json({ message: 'En az bir forecast satırı girilmeli.' }, { status: 400 });
+    if (items.length > 50) return NextResponse.json({ message: 'Tek kayıtta en fazla 50 forecast satırı eklenebilir.' }, { status: 400 });
 
     const params = await getForecastParameterOptions();
     const allowedChannels = new Set(params.channels.map((item) => item.value));
     const allowedProbabilities = new Set(params.probabilities.map((item) => Number(item.value)));
 
     for (const item of items) {
-      if (!item.productId) return NextResponse.json({ message: `${item.index}. satirda urun secimi zorunlu.` }, { status: 400 });
-      if (!item.quantity) return NextResponse.json({ message: `${item.index}. satirda adet pozitif sayi olmali.` }, { status: 400 });
-      if (!validYear(item.forecastYear)) return NextResponse.json({ message: `${item.index}. satirda forecast yili gecersiz.` }, { status: 400 });
-      if (!FORECAST_MONTHS.some((month) => month.value === item.forecastMonth)) return NextResponse.json({ message: `${item.index}. satirda forecast ayi gecersiz.` }, { status: 400 });
-      if (!allowedChannels.has(item.salesChannel)) return NextResponse.json({ message: `${item.index}. satirda satis kanali gecersiz.` }, { status: 400 });
-      if (!allowedProbabilities.has(item.probability)) return NextResponse.json({ message: `${item.index}. satirda gerceklesme orani gecersiz.` }, { status: 400 });
+      if (!item.productId) return NextResponse.json({ message: `${item.index}. satırda ürün seçimi zorunlu.` }, { status: 400 });
+      if (!item.quantity) return NextResponse.json({ message: `${item.index}. satırda adet pozitif bir sayı olmalı.` }, { status: 400 });
+      if (!validYear(item.forecastYear)) return NextResponse.json({ message: `${item.index}. satırda forecast yılı geçersiz.` }, { status: 400 });
+      if (!FORECAST_MONTHS.some((month) => month.value === item.forecastMonth)) return NextResponse.json({ message: `${item.index}. satırda forecast ayı geçersiz.` }, { status: 400 });
+      if (!allowedChannels.has(item.salesChannel)) return NextResponse.json({ message: `${item.index}. satırda satış kanalı geçersiz.` }, { status: 400 });
+      if (!allowedProbabilities.has(item.probability)) return NextResponse.json({ message: `${item.index}. satırda gerçekleşme oranı geçersiz.` }, { status: 400 });
     }
 
     const customerCheck = await db.query(
@@ -94,9 +95,9 @@ export async function POST(request: Request) {
       [customerId],
     );
     const customer = customerCheck.rows[0];
-    if (!customer) return NextResponse.json({ message: 'Musteri bulunamadi.' }, { status: 404 });
+    if (!customer) return NextResponse.json({ message: 'Müşteri bulunamadı.' }, { status: 404 });
     if (!canSeeAll && String(customer.owner_user_id ?? '') !== me.id) {
-      return NextResponse.json({ message: 'Bu musteri sizin portfoyunuzde degil veya bulunamadi.' }, { status: 403 });
+      return NextResponse.json({ message: 'Bu müşteri sizin portföyünüzde değil veya bulunamadı.' }, { status: 403 });
     }
     const forecastOwnerName = String(customer.sorumlu ?? '').trim() || ownerName || String(me.email ?? '').trim();
     const actorName = ownerName || String(me.email ?? '').trim();
@@ -110,9 +111,9 @@ export async function POST(request: Request) {
     }
 
     for (const item of items) {
-      if (!productMap.has(item.productId)) return NextResponse.json({ message: `${item.index}. satirda urun bulunamadi.` }, { status: 400 });
+      if (!productMap.has(item.productId)) return NextResponse.json({ message: `${item.index}. satırda ürün bulunamadı.` }, { status: 400 });
       const pricing = parseForecastPricing(item.raw, productMap.get(item.productId));
-      if (!pricing.ok) return NextResponse.json({ message: `${item.index}. satirda ${pricing.message}` }, { status: 400 });
+      if (!pricing.ok) return NextResponse.json({ message: `${item.index}. satırda ${pricing.message}` }, { status: 400 });
       item.pricing = pricing.value;
     }
 
@@ -169,6 +170,6 @@ export async function POST(request: Request) {
       client.release();
     }
   } catch (error: any) {
-    return NextResponse.json({ message: error?.message || 'Forecast kaydedilemedi.' }, { status: error?.status || 500 });
+    return routeErrorResponse(error, 'Forecast kaydedilemedi.');
   }
 }

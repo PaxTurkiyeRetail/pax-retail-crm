@@ -4,7 +4,7 @@ import { assertOwnedResourceAccess, requireCrmAccessOrThrow, userHasPermission }
 import { createPgAdminClient } from '@/lib/pg/admin';
 import { customerNameKey } from '@/lib/customer-name';
 import { CustomerNameConflictError, withCustomerNameGuard } from '@/lib/customer-name-conflict';
-import { HAVUZ_ACCOUNT_NAME, LEGACY_INTEGRATION_ENUM_VALUES } from '@/lib/crm';
+import { CUSTOMER_NAME_MAX, HAVUZ_ACCOUNT_NAME, LEGACY_INTEGRATION_ENUM_VALUES } from '@/lib/crm';
 import { resolveCustomerTypeForSector } from '@/lib/report-only-customers';
 import { tryRecordAuditEvent } from '@/lib/audit';
 import { assertActiveParameterValue } from '@/lib/system-parameters';
@@ -32,15 +32,16 @@ export async function POST(req: Request) {
   try {
     me = await requireCrmAccessOrThrow();
   } catch (e: any) {
-    return NextResponse.json({ message: 'Yetkisiz' }, { status: e?.status || 401 });
+    return NextResponse.json({ message: 'Bu işlem için oturum açmanız ve yetkiniz olması gerekir.' }, { status: e?.status || 401 });
   }
 
   const body = (await req.json().catch(() => ({}))) as Body;
   const musteriId = String(body.musteriId ?? '').trim();
-  if (!musteriId) return NextResponse.json({ message: 'musteriId gerekli' }, { status: 400 });
+  if (!musteriId) return NextResponse.json({ message: 'Müşteri bilgisi eksik. Sayfayı yenileyip tekrar deneyin.' }, { status: 400 });
 
   const musteri = String(body.musteri ?? '').trim().toLocaleUpperCase('tr-TR');
-  if (!musteri) return NextResponse.json({ message: 'musteri gerekli' }, { status: 400 });
+  if (!musteri) return NextResponse.json({ message: 'Müşteri adı zorunlu.' }, { status: 400 });
+  if (musteri.length > CUSTOMER_NAME_MAX) return NextResponse.json({ message: `Müşteri adı en fazla ${CUSTOMER_NAME_MAX} karakter olabilir.` }, { status: 400 });
 
   const sektor = body.sektor ? String(body.sektor).trim() : null;
   const entegrasyon_tipi = body.entegrasyon_tipi ? String(body.entegrasyon_tipi).trim() : null;
@@ -123,7 +124,10 @@ export async function POST(req: Request) {
       ownerUserId = null;
       resolvedOwner = HAVUZ_ACCOUNT_NAME;
     } else {
-      const { data: ownerUser, error: ownerError } = await admin.from('allowed_users').select('id,full_name,email').eq('is_active', true).or(`full_name.eq.${requestedOwner},email.eq.${requestedOwner}`).limit(1).maybeSingle();
+      // Değer filtre metnine gömülmez: önce ad, bulunamazsa e-posta ile ayrı eq sorgusu.
+      const findOwner = (column: 'full_name' | 'email') => admin.from('allowed_users').select('id,full_name,email').eq('is_active', true).eq(column, requestedOwner).limit(1).maybeSingle();
+      let { data: ownerUser, error: ownerError } = await findOwner('full_name');
+      if (!ownerError && !ownerUser) ({ data: ownerUser, error: ownerError } = await findOwner('email'));
       if (ownerError) return NextResponse.json({ message: ownerError.message }, { status: 500 });
       if (!ownerUser) return NextResponse.json({ message: 'Sorumlu aktif bir kullanıcı olmalıdır.' }, { status: 400 });
       ownerUserId = String(ownerUser.id);

@@ -8,6 +8,7 @@ import TechnicalContactSelect from './TechnicalContactSelect';
 import ActivitySelect from './ActivitySelect';
 import { isPureBusinessPartnerRelationship } from '@/lib/activity-channels';
 import { POS_TEBLIG_OPTIONS } from '@/lib/pos-teblig';
+import { ACTIVITY_NOTE_MAX } from '@/lib/crm';
 
 type Customer = {
   musteri_id: string;
@@ -391,24 +392,30 @@ export default function QuickActivityClient() {
     }
   }, [phaseOptionalCustomer]);
 
-  const isValid = useMemo(() => {
-    if (!editReady || !musteriId || !aktiviteTipi || !notlar.trim() || missingPartnerRelationship) {
-      return false;
+  // Kaydet neden pasif: ilk eksik alanı kullanıcıya söyler (sunucu kurallarıyla aynı).
+  const missingReason = useMemo((): string | null => {
+    if (!editReady) return 'Aktivite bilgileri yükleniyor...';
+    if (!musteriId) return 'Müşteri seçin.';
+    if (missingPartnerRelationship) return 'Bu firma için iş ortağı ilişkisi tanımlı değil.';
+    if (!aktiviteTipi) return 'Aktivite tipi seçin.';
+    if (!notlar.trim()) return 'Not yazın.';
+    if (notlar.trim().length > ACTIVITY_NOTE_MAX) return `Not en fazla ${ACTIVITY_NOTE_MAX} karakter olabilir.`;
+    if (posRequired && !posTeblig) return 'Bu firma için EFT-POS / 507 seçimi zorunlu.';
+    const needsPhase = isTechnicalActivity ? !phaseOptionalTechnicalCustomer : !phaseOptionalCustomer;
+    if (needsPhase && fazNo === null) return 'Faz seçin.';
+    if (needsPhase && !fazDurum) return 'Faz durumu seçin.';
+    if (needsPhase && !bekleyenTaraf) return 'Bekleyen taraf seçin.';
+    if (isTechnicalActivity && !canCreateTechnical) return 'Teknik aktivite girme yetkiniz yok.';
+    if (isPartnerActivityType && (!partnerActivityAccess.can_create || !partnerActivityAccess.can_change_phase)) return 'Entegrasyon Süreci aktivitesi girme yetkiniz yok.';
+    if (!phaseOptionalCustomer && sonrakiAksiyonVar) {
+      if (!sonrakiTarih) return 'Sonraki aksiyon tarihini seçin.';
+      if (!sonrakiTip) return 'Sonraki aksiyon tipini seçin.';
+      if (isTechnicalActivityType(sonrakiTip)) return 'Teknik aktivite sonraki aksiyon olarak planlanamaz.';
+      if (sonrakiNot.trim().length > ACTIVITY_NOTE_MAX) return `Sonraki aksiyon notu en fazla ${ACTIVITY_NOTE_MAX} karakter olabilir.`;
     }
-    if (posRequired && !posTeblig) return false;
-    if (!isTechnicalActivity && !phaseOptionalCustomer && (fazNo === null || !fazDurum || !bekleyenTaraf)) {
-      return false;
-    }
-    if (isTechnicalActivity && !phaseOptionalTechnicalCustomer && (fazNo === null || !fazDurum || !bekleyenTaraf)) {
-      return false;
-    }
-    if (isTechnicalActivity && !canCreateTechnical) return false;
-    if (isPartnerActivityType && (!partnerActivityAccess.can_create || !partnerActivityAccess.can_change_phase)) return false;
-    if (!phaseOptionalCustomer && sonrakiAksiyonVar && (!sonrakiTarih || !sonrakiTip || isTechnicalActivityType(sonrakiTip))) {
-      return false;
-    }
-    return true;
-  }, [editReady, musteriId, aktiviteTipi, fazNo, fazDurum, bekleyenTaraf, notlar, isTechnicalActivity, isPartnerActivityType, partnerActivityAccess, phaseOptionalCustomer, phaseOptionalTechnicalCustomer, canCreateTechnical, sonrakiAksiyonVar, sonrakiTarih, sonrakiTip, missingPartnerRelationship, posRequired, posTeblig]);
+    return null;
+  }, [sonrakiNot, editReady, musteriId, aktiviteTipi, fazNo, fazDurum, bekleyenTaraf, notlar, isTechnicalActivity, isPartnerActivityType, partnerActivityAccess, phaseOptionalCustomer, phaseOptionalTechnicalCustomer, canCreateTechnical, sonrakiAksiyonVar, sonrakiTarih, sonrakiTip, missingPartnerRelationship, posRequired, posTeblig]);
+  const isValid = missingReason === null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -416,7 +423,8 @@ export default function QuickActivityClient() {
       setError(TECHNICAL_PHASE_REQUIRED_MESSAGE);
       return;
     }
-    if (!isValid || saving) return;
+    if (saving) return;
+    if (missingReason) { setError(missingReason); return; }
 
     setSaving(true);
     setError('');
@@ -455,17 +463,17 @@ export default function QuickActivityClient() {
       try {
         data = text ? JSON.parse(text) : {};
       } catch {
-        throw new Error('Sunucudan beklenmeyen cevap geldi. Aktivite kayıt endpointi JSON dönmüyor.');
+        throw new Error('Sunucudan beklenmeyen bir cevap geldi. Aktivite kaydedilmemiş olabilir; listeyi kontrol edip tekrar deneyin.');
       }
 
       if (!res.ok) {
-        throw new Error(data.message || 'Kayıt başarısız');
+        throw new Error(data.message || (editId ? 'Aktivite güncellenemedi.' : 'Aktivite kaydedilemedi.'));
       }
 
       router.refresh();
       router.replace('/crm/activities');
     } catch (err: any) {
-      setError(err.message || 'Bir hata oluştu');
+      setError(err?.message || 'Aktivite kaydedilemedi. Bağlantınızı kontrol edip tekrar deneyin.');
       setSaving(false);
     }
   };
@@ -622,7 +630,7 @@ export default function QuickActivityClient() {
 
           <div>
             <label className="pax-label" style={{ display: 'block', marginBottom: 8 }}>Notlar *</label>
-            <textarea value={notlar} onChange={(e) => setNotlar(e.target.value)} className="pax-input" required rows={4} placeholder="Görüşme notlarını buraya yazın..." style={{ width: '100%', minHeight: 120, fontSize: 16, resize: 'vertical', padding: 12 }} />
+            <textarea value={notlar} onChange={(e) => setNotlar(e.target.value)} className="pax-input" required maxLength={ACTIVITY_NOTE_MAX} rows={4} placeholder="Görüşme notlarını buraya yazın..." style={{ width: '100%', minHeight: 120, fontSize: 16, resize: 'vertical', padding: 12 }} />
           </div>
 
           {!isTechnicalActivity && !phaseOptionalCustomer && (
@@ -648,11 +656,14 @@ export default function QuickActivityClient() {
               </div>
               <div>
                 <label className="pax-label" style={{ display: 'block', marginBottom: 8 }}>Not (Opsiyonel)</label>
-                <textarea value={sonrakiNot} onChange={(e) => setSonrakiNot(e.target.value)} className="pax-input" rows={2} placeholder="Sonraki aksiyonla ilgili not..." style={{ width: '100%', fontSize: 16, resize: 'vertical', padding: 12 }} />
+                <textarea value={sonrakiNot} onChange={(e) => setSonrakiNot(e.target.value)} className="pax-input" maxLength={ACTIVITY_NOTE_MAX} rows={2} placeholder="Sonraki aksiyonla ilgili not..." style={{ width: '100%', fontSize: 16, resize: 'vertical', padding: 12 }} />
               </div>
             </div>
           )}
 
+          {missingReason && !saving && !technicalMissingPhase && (
+            <div role="status" style={{ fontSize: 13, color: 'var(--text-3)' }}>{missingReason}</div>
+          )}
           <div style={{ display: 'flex', gap: 12, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
             <Link href="/crm/activities" className="pax-btn pax-btn-secondary" style={{ flex: 1 }}>İptal</Link>
             <button type="submit" disabled={!isValid || saving || technicalMissingPhase} className="pax-btn pax-btn-primary" style={{ flex: 2 }}>

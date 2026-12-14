@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { routeErrorResponse } from '@/lib/quotes/route-error';
 import { revalidatePath } from 'next/cache';
 import { requireQuoteCatalogAccessOrThrow } from '@/lib/authz';
 import { createPgAdminClient } from '@/lib/pg/admin';
@@ -39,6 +40,8 @@ export async function POST(request: Request) {
     const code = String(body.code ?? '').trim().toUpperCase();
     const name = String(body.name ?? '').trim();
     if (!code || !name) return NextResponse.json({ message: 'Kod ve ürün adı zorunlu.' }, { status: 400 });
+    if (code.length > 200) return NextResponse.json({ message: 'Ürün kodu en fazla 200 karakter olabilir.' }, { status: 400 });
+    if (name.length > 300) return NextResponse.json({ message: 'Ürün adı en fazla 300 karakter olabilir.' }, { status: 400 });
 
     const normalizedSpecs = normalizeQuoteSpecs(body.specs ?? body.specsText ?? '');
     const rentalRaw = body.rental_monthly_price == null || String(body.rental_monthly_price).trim() === '' ? null : Number(body.rental_monthly_price);
@@ -100,6 +103,6 @@ export async function POST(request: Request) {
     revalidatePath('/crm/quotes/new');
     return NextResponse.json({ ok: true, product: data });
   } catch (e: any) {
-    return NextResponse.json({ message: e?.message || 'Yetkisiz' }, { status: e?.status || 401 });
+    return routeErrorResponse(e, 'Ürün kaydedilemedi.');
   }
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { routeErrorResponse } from '@/lib/quotes/route-error';
 import { revalidatePath } from 'next/cache';
 import { assertOwnedResourceAccess, requireCrmAccessOrThrow, userHasPermission } from '@/lib/authz';
 import { createPgAdminClient } from '@/lib/pg/admin';
@@ -29,7 +30,8 @@ export async function POST(request: Request) {
     const opportunityTitle = String(body.opportunity_title ?? '').trim() || null;
     const note = String(body.note ?? '').trim() || null;
 
-    if (!quoteId) return NextResponse.json({ message: 'quote_id gerekli' }, { status: 400 });
+    if (!quoteId) return NextResponse.json({ message: 'Teklif seçilmeli.' }, { status: 400 });
+    if (!Number.isInteger(probability) || probability < 0 || probability > 100) return NextResponse.json({ message: 'Olasılık 0-100 arasında tam sayı olmalı.' }, { status: 400 });
     await assertActiveParameterValue('quote_probability', String(probability));
     if (!items.length) return NextResponse.json({ message: 'En az bir teklif satırı girilmeli.' }, { status: 400 });
     // GMU only touched when the client sends the field (older clients keep the stored value).
@@ -70,7 +72,7 @@ export async function POST(request: Request) {
     revalidatePath(`/crm/quotes/${quoteId}`);
     return NextResponse.json({ ok: true });
   } catch (e: any) {
-    if (isMissingRelationError(e)) return NextResponse.json({ message: 'quote_module_not_setup' }, { status: 400 });
-    return NextResponse.json({ message: e?.message || 'İşlem başarısız' }, { status: e?.status || 500 });
+    if (isMissingRelationError(e)) return NextResponse.json({ message: 'Teklif modülü kurulmamış; yöneticinize başvurun.' }, { status: 400 });
+    return routeErrorResponse(e, 'Teklif güncellenemedi.');
   }
 }

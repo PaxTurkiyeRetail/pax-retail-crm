@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { routeErrorResponse } from '@/lib/quotes/route-error';
 import { requirePermissionOrThrow } from '@/lib/authz';
 import { createPgAdminClient } from '@/lib/pg/admin';
 import { getQuoteCatalog } from '@/lib/quotes/service';
@@ -36,6 +37,6 @@ export async function GET() {
       years: buildForecastYears(),
     });
   } catch (error: any) {
-    return NextResponse.json({ message: error?.message || 'Yetkisiz' }, { status: error?.status || 401 });
+    return routeErrorResponse(error, 'Forecast seçenekleri alınamadı.');
   }
 }

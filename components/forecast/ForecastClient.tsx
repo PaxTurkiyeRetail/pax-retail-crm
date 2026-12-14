@@ -278,7 +278,7 @@ export default function ForecastClient() {
   async function saveForecast() {
     if (!selectedCustomer) return;
 
-    const invalidLine = draftLines.find((line) => !line.productId || Number(line.quantity) <= 0 || !line.forecastMonth || !line.forecastYear || !line.salesChannel || !line.probability);
+    const invalidLine = draftLines.find((line) => !line.productId || !(Number(line.quantity) > 0) || !line.forecastMonth || !line.forecastYear || !line.salesChannel || !line.probability);
     if (invalidLine) {
       const msg = 'Tüm forecast satırlarında ürün, adet, dönem, satış kanalı ve gerçekleşme oranı dolu olmalı.';
       setMessage(msg);
@@ -321,7 +321,7 @@ export default function ForecastClient() {
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json?.message || 'Forecast kaydedilemedi.');
       if (isEdit) {
-        appToast.success('Forecast guncellendi', `${selectedCustomer.musteri} icin kayit guncellendi.`);
+        appToast.success('Forecast güncellendi', `${selectedCustomer.musteri} için kayıt güncellendi.`);
       } else {
         const savedCount = Number(json?.count ?? draftLines.length);
         appToast.success('Forecast kaydedildi', `${selectedCustomer.musteri} için ${savedCount} ürün satırı eklendi.`);

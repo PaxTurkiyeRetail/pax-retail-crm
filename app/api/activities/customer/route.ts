@@ -11,7 +11,7 @@ export async function GET(req: Request) {
     const me = await requireCrmAccessOrThrow();
     const url = new URL(req.url);
     const musteri_id = (url.searchParams.get('musteri_id') ?? '').trim();
-    if (!musteri_id) return NextResponse.json({ message: 'musteri_id gerekli' }, { status: 400 });
+    if (!musteri_id) return NextResponse.json({ message: 'Müşteri seçilmedi.' }, { status: 400 });
 
     const admin = createPgAdminClient();
     const { data: customer } = await admin.from('musteriler').select('owner_user_id,sorumlu').eq('id', musteri_id).maybeSingle();
@@ -39,6 +39,6 @@ export async function GET(req: Request) {
 
     return NextResponse.json({ rows });
   } catch (e: any) {
-    return NextResponse.json({ message: 'Yetkisiz' }, { status: e?.status || 401 });
+    return NextResponse.json({ message: 'Bu işlem için oturum açmanız ve yetkiniz olması gerekir.' }, { status: e?.status || 401 });
   }
 }

@@ -5,6 +5,7 @@ import { requireCrmAccessOrThrow } from '@/lib/authz';
 import { createPgAdminClient } from '@/lib/pg/admin';
 import { getKunyeStatus, mapKunyeDbToUi, mapKunyeUiToDb, normalizeKunyePayload } from '@/lib/kunye';
 import { isReportOnlyCustomer } from '@/lib/report-only-customers';
+import { apiErrorResponse } from '@/lib/http/api-error';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
     await requireCrmAccessOrThrow();
     const url = new URL(request.url);
     const musteriId = String(url.searchParams.get('musteriId') ?? '').trim();
-    if (!musteriId) return NextResponse.json({ message: 'musteriId gerekli' }, { status: 400 });
+    if (!musteriId) return NextResponse.json({ message: 'Müşteri bilgisi eksik. Sayfayı yenileyip tekrar deneyin.' }, { status: 400 });
 
     const admin = createPgAdminClient();
     const musteri = await getCustomer(admin, musteriId);
@@ -48,7 +49,7 @@ export async function GET(request: Request) {
 
     if (error) {
       return NextResponse.json(
-        { message: `v_musteri_kunye_status view bulunamadı veya okunamadı: ${error.message}` },
+        { message: `Künye bilgisi okunamadı: ${error.message}` },
         { status: 500 },
       );
     }
@@ -71,7 +72,7 @@ export async function GET(request: Request) {
       }),
     });
   } catch (e: any) {
-    return NextResponse.json({ message: e?.message || 'Yetkisiz' }, { status: e?.status || 401 });
+    return apiErrorResponse(e, 'Künye bilgisi yüklenemedi.');
   }
 }
 
@@ -80,7 +81,7 @@ export async function POST(req: Request) {
     const me = await requireCrmAccessOrThrow();
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     const musteriId = String(body.musteriId ?? '').trim();
-    if (!musteriId) return NextResponse.json({ message: 'musteriId gerekli' }, { status: 400 });
+    if (!musteriId) return NextResponse.json({ message: 'Müşteri bilgisi eksik. Sayfayı yenileyip tekrar deneyin.' }, { status: 400 });
 
     const admin = createPgAdminClient();
     const musteri = await getCustomer(admin, musteriId);
@@ -141,6 +142,6 @@ export async function POST(req: Request) {
       }),
     });
   } catch (e: any) {
-    return NextResponse.json({ message: e?.message || 'Yetkisiz' }, { status: e?.status || 401 });
+    return apiErrorResponse(e, 'Künye kaydedilemedi.');
   }
 }

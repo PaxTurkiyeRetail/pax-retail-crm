@@ -7,10 +7,10 @@ import { recordAuditEvent } from '@/lib/audit';
 import { ApiError, apiErrorResponse, parseJsonBody } from '@/lib/http/api-error';
 
 const updateSchema = z.object({
-  customer_id: z.uuid(),
-  customer: z.boolean(),
-  business_partner: z.boolean(),
-  partner_subtype: z.string().trim().max(120).nullable().optional(),
+  customer_id: z.uuid('Geçersiz firma kimliği.'),
+  customer: z.boolean('Müşteri ilişkisi seçimi geçersiz.'),
+  business_partner: z.boolean('İş ortağı ilişkisi seçimi geçersiz.'),
+  partner_subtype: z.string().trim().max(120, 'İş ortağı tipi en fazla 120 karakter olabilir.').nullable().optional(),
   integration_enabled: z.boolean().optional(),
 }).refine(value => value.customer || value.business_partner, 'Firma en az bir ilişkiye sahip olmalıdır.');
 
@@ -23,7 +23,7 @@ async function customerForAccess(client: Pick<PoolClient, 'query'>, customerId: 
 export async function GET(request: Request) {
   try {
     const user = await requireCrmAccessOrThrow();
-    const customerId = z.uuid().parse(new URL(request.url).searchParams.get('customer_id'));
+    const customerId = z.uuid('Geçersiz firma kimliği.').parse(new URL(request.url).searchParams.get('customer_id'));
     const customer = await customerForAccess(db, customerId);
     assertOwnedResourceAccess({ user, resource: customer, ownPermission: 'customer.read', anyPermission: 'customer.read.any' });
     const rows = await db.query('select role_key,subtype,is_active,version from public.organization_roles where customer_id=$1 order by role_key', [customerId]);

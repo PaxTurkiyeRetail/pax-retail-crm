@@ -13,13 +13,13 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 const createRequestSchema = z.object({
-  title: z.string().trim().min(3).max(200),
-  description: z.string().trim().max(10_000).optional().default(''),
-  category_id: z.string().uuid().nullish(),
-  priority: z.enum(['low', 'medium', 'high', 'critical']).optional().default('medium'),
-  assignee_id: z.string().uuid().nullish(),
-  due_at: z.iso.datetime({ offset: true }).nullish(),
-  tags: z.array(z.string().trim().min(1).max(40)).max(20).optional().default([]),
+  title: z.string('Başlık zorunlu.').trim().min(3, 'Başlık en az 3 karakter olmalı.').max(200, 'Başlık en fazla 200 karakter olabilir.'),
+  description: z.string().trim().max(10_000, 'Açıklama en fazla 10.000 karakter olabilir.').optional().default(''),
+  category_id: z.string().uuid('Kategori geçersiz.').nullish(),
+  priority: z.enum(['low', 'medium', 'high', 'critical'], 'Öncelik geçersiz.').optional().default('medium'),
+  assignee_id: z.string().uuid('Atanan kişi geçersiz.').nullish(),
+  due_at: z.iso.datetime({ offset: true, message: 'Bitiş tarihi geçersiz.' }).nullish(),
+  tags: z.array(z.string().trim().min(1, 'Boş etiket girilemez.').max(40, 'Etiket en fazla 40 karakter olabilir.')).max(20, 'En fazla 20 etiket eklenebilir.').optional().default([]),
 }).strict();
 
 export async function POST(req: Request) {
@@ -29,7 +29,7 @@ export async function POST(req: Request) {
     const body = await parseJsonBody(req, createRequestSchema);
 
     const { title, description, category_id, priority, assignee_id: rawAssigneeId, due_at, tags } = body;
-    if (!title?.trim()) return NextResponse.json({ message: 'Başlık zorunlu' }, { status: 400 });
+    if (!title?.trim()) return NextResponse.json({ message: 'Başlık zorunlu.' }, { status: 400 });
 
     const assignee_id = userHasPermission(user, 'request.manage') ? (rawAssigneeId || null) : null;
 

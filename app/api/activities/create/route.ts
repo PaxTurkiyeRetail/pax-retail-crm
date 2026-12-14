@@ -9,6 +9,7 @@ import { assertActiveParameterValue } from '@/lib/system-parameters';
 import { validateActivityDate } from '@/lib/activities/activity-date';
 import { isPosTeblig } from '@/lib/pos-teblig';
 import { tryRecordAuditEvent } from '@/lib/audit';
+import { ACTIVITY_NOTE_MAX } from '@/lib/crm';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -47,7 +48,7 @@ type Body = {
   aktivite_tarihi?: string | null;
 };
 
-const EMPTY_WAITING_SIDE_MESSAGE = 'Bekleyen Taraf boş olamaz. Lütfen seçim yapın; eski kayıt varsa backend fallback alacaktır.';
+const EMPTY_WAITING_SIDE_MESSAGE = 'Bekleyen Taraf boş olamaz. Lütfen bir seçim yapın.';
 const TECHNICAL_PHASE_REQUIRED_MESSAGE = 'Bu müşteri için faz bilgisi bulunamadı. Lütfen önce account ekibine bilgi veriniz; teknik aktivite girebilmek için müşterinin faz bilgisi olmalıdır.';
 function isMeaningfulPhaseStatus(value: string | null | undefined) {
   const normalized = normalizeDurum(value as ActivityDurum);
@@ -95,16 +96,16 @@ export async function POST(req: Request) {
   try {
     me = await requireActivityCreateOrThrow();
   } catch (e: any) {
-    return NextResponse.json({ message: 'Yetkisiz' }, { status: e?.status || 401 });
+    return NextResponse.json({ message: 'Aktivite eklemek için oturum açmanız ve yetkiniz olması gerekir.' }, { status: e?.status || 401 });
   }
 
   const body = (await req.json().catch(() => ({}))) as Body;
   const activity_id = String(body.activity_id ?? '').trim() || null;
   const musteri_id = String(body.musteri_id ?? '').trim();
-  if (!musteri_id) return NextResponse.json({ message: 'musteri_id gerekli' }, { status: 400 });
+  if (!musteri_id) return NextResponse.json({ message: 'Müşteri seçilmedi. Lütfen bir müşteri seçin.' }, { status: 400 });
 
   const created_by = String(me.full_name ?? me.email ?? '').trim();
-  if (!created_by) return NextResponse.json({ message: 'Kullanıcı kimliği bulunamadı' }, { status: 400 });
+  if (!created_by) return NextResponse.json({ message: 'Kullanıcı kimliği bulunamadı. Lütfen yeniden giriş yapın.' }, { status: 400 });
   const created_by_user_id = me.id;
   const created_by_email = me.email;
 
@@ -131,6 +132,8 @@ export async function POST(req: Request) {
   const activity_scope = activityScopeForChannel(kanal);
   let affects_phase = affectsPhaseForChannel(kanal);
   const notlar = (body.notlar ?? '').toString().trim() || null;
+  if (notlar && notlar.length > ACTIVITY_NOTE_MAX) return NextResponse.json({ message: `Not en fazla ${ACTIVITY_NOTE_MAX} karakter olabilir.` }, { status: 400 });
+  if (String(body.plan_not ?? body.plan?.hedef_not ?? '').trim().length > ACTIVITY_NOTE_MAX) return NextResponse.json({ message: `Sonraki aksiyon notu en fazla ${ACTIVITY_NOTE_MAX} karakter olabilir.` }, { status: 400 });
   // Düzenlemede eski kaydın tarihi korunur (geri sınır yalnız yeni girişte).
   const activityDate = validateActivityDate(body.aktivite_tarihi, undefined, { allowOld: Boolean(body.activity_id) });
   if (!activityDate.ok) return NextResponse.json({ message: activityDate.message }, { status: 400 });
@@ -171,7 +174,7 @@ export async function POST(req: Request) {
     .maybeSingle();
 
   if (!customer?.id) {
-    return NextResponse.json({ message: 'Müşteri bulunamadı' }, { status: 404 });
+    return NextResponse.json({ message: 'Müşteri bulunamadı.' }, { status: 404 });
   }
 
   // EFT-POS / 507 (migration 061): a new activity on a firm without a choice must pick one (banks exempt).
@@ -258,13 +261,13 @@ export async function POST(req: Request) {
   }
   const technicalSnapshot = isTechnicalActivity ? await getTechnicalPhaseSnapshot(admin, musteri_id) : null;
 
-  if (!isTechnicalActivity && !phaseOptionalCustomer && requestedFazNo == null) return NextResponse.json({ message: 'faz_no gerekli' }, { status: 400 });
+  if (!isTechnicalActivity && !phaseOptionalCustomer && requestedFazNo == null) return NextResponse.json({ message: 'Faz seçimi zorunlu.' }, { status: 400 });
 
   // Super admin may enter the first (technical) activity of a customer with no phase yet:
   // phase/status/waiting side then come from the form like a normal activity. Others keep the rule.
   const adminFirstPhase = isTechnicalActivity && !phaseOptionalCustomer && !technicalSnapshot?.faz_no && me.role === 'super_admin';
   const technicalPhase = isTechnicalActivity && !adminFirstPhase;
-  if (adminFirstPhase && requestedFazNo == null) return NextResponse.json({ message: 'faz_no gerekli' }, { status: 400 });
+  if (adminFirstPhase && requestedFazNo == null) return NextResponse.json({ message: 'Faz seçimi zorunlu.' }, { status: 400 });
 
   if (technicalPhase && !phaseOptionalCustomer && !technicalSnapshot?.faz_no) {
     return NextResponse.json({ message: TECHNICAL_PHASE_REQUIRED_MESSAGE }, { status: 400 });
@@ -310,7 +313,7 @@ export async function POST(req: Request) {
   const resolvedBekleyenTaraf = resolvedBekleyenTarafRaw ? String(resolvedBekleyenTarafRaw).trim() : null;
 
   if (!resolvedBekleyenTaraf && !phaseOptionalCustomer) {
-    return NextResponse.json({ message: EMPTY_WAITING_SIDE_MESSAGE, debug: { receivedKeys: Object.keys(body || {}) } }, { status: 400 });
+    return NextResponse.json({ message: EMPTY_WAITING_SIDE_MESSAGE }, { status: 400 });
   }
 
   if (posTebligMissing) {
@@ -341,7 +344,7 @@ export async function POST(req: Request) {
       .maybeSingle();
 
     if (!existing?.id) {
-      return NextResponse.json({ message: 'Düzenlenecek aktivite bulunamadı' }, { status: 404 });
+      return NextResponse.json({ message: 'Düzenlenecek aktivite bulunamadı.' }, { status: 404 });
     }
 
     const { error: editErr } = await admin
@@ -382,7 +385,7 @@ export async function POST(req: Request) {
           sync_legacy_pipeline: syncLegacyPipeline,
         });
       } catch (e: any) {
-        return NextResponse.json({ message: e?.message || 'Aynı faz aktiviteleri tamamlanamadı' }, { status: 400 });
+        return NextResponse.json({ message: e?.message || 'Aynı fazdaki aktiviteler tamamlanamadı.' }, { status: 400 });
       }
     }
     activityUpdated = true;
@@ -424,7 +427,7 @@ export async function POST(req: Request) {
           sync_legacy_pipeline: syncLegacyPipeline,
         });
       } catch (e: any) {
-        return NextResponse.json({ message: e?.message || 'Aynı faz aktiviteleri tamamlanamadı' }, { status: 400 });
+        return NextResponse.json({ message: e?.message || 'Aynı fazdaki aktiviteler tamamlanamadı.' }, { status: 400 });
       }
 
       activityUpdated = true;
@@ -471,7 +474,7 @@ export async function POST(req: Request) {
           sync_legacy_pipeline: syncLegacyPipeline,
         });
       } catch (e: any) {
-        return NextResponse.json({ message: e?.message || 'Aynı faz aktiviteleri tamamlanamadı' }, { status: 400 });
+        return NextResponse.json({ message: e?.message || 'Aynı fazdaki aktiviteler tamamlanamadı.' }, { status: 400 });
       }
     }
   }
@@ -548,13 +551,13 @@ export async function POST(req: Request) {
         sync_legacy_pipeline: syncLegacyPipeline,
       });
     } catch (e: any) {
-      return NextResponse.json({ message: e?.message || 'Önceki açık faz aktiviteleri tamamlanamadı' }, { status: 400 });
+      return NextResponse.json({ message: e?.message || 'Önceki açık faz aktiviteleri tamamlanamadı.' }, { status: 400 });
     }
   }
 
   if (affects_phase && syncLegacyPipeline) {
     const { error: pipelineErr } = await admin.from('musteri_pipeline').upsert(pipelinePayload, { onConflict: 'musteri_id' });
-    if (pipelineErr) return NextResponse.json({ message: `musteri_pipeline güncellenemedi: ${pipelineErr.message}` }, { status: 400 });
+    if (pipelineErr) return NextResponse.json({ message: `Müşteri faz durumu güncellenemedi: ${pipelineErr.message}` }, { status: 400 });
   }
 
   revalidatePath('/crm/activities');

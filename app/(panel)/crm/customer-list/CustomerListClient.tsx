@@ -11,6 +11,7 @@ import {
   countsByOwner,
   filterItems,
   findOwner,
+  FIRM_NAME_MAX,
   normalizeName,
   siraBefore,
   type CustomerListCategory,
@@ -413,7 +414,7 @@ export default function CustomerListClient() {
                             if (Object.keys(body).length) await patchItem(item.id, body);
                           }}
                         >
-                          <input autoFocus value={edit.firma} onChange={(event) => setEdit({ ...edit, firma: event.target.value })} aria-label="Firma adı" maxLength={160} />
+                          <input autoFocus value={edit.firma} onChange={(event) => setEdit({ ...edit, firma: event.target.value })} aria-label="Firma adı" maxLength={FIRM_NAME_MAX} />
                           <input value={edit.note} onChange={(event) => setEdit({ ...edit, note: event.target.value })} aria-label="Not" placeholder="Not (isteğe bağlı)" maxLength={500} />
                           <button type="submit" className="cl-btn primary sm">Kaydet</button>
                           <button type="button" className="cl-btn sm" onClick={() => setEdit(null)}>Vazgeç</button>
@@ -552,7 +553,7 @@ export default function CustomerListClient() {
                                   if (Object.keys(body).length) await patchItem(item.id, body);
                                 }}
                               >
-                                <input autoFocus value={edit.firma} onChange={(event) => setEdit({ ...edit, firma: event.target.value })} aria-label="Firma adı" maxLength={160} />
+                                <input autoFocus value={edit.firma} onChange={(event) => setEdit({ ...edit, firma: event.target.value })} aria-label="Firma adı" maxLength={FIRM_NAME_MAX} />
                                 <input value={edit.note} onChange={(event) => setEdit({ ...edit, note: event.target.value })} aria-label="Not" placeholder="Not (isteğe bağlı)" maxLength={500} />
                                 <div className="cl-edit-actions">
                                   <button type="submit" className="cl-btn primary sm">Kaydet</button>
@@ -590,7 +591,7 @@ export default function CustomerListClient() {
                             onKeyDown={(event) => { if (event.key === 'Escape') setAdding(null); }}
                             placeholder="Firma adı"
                             aria-label={`${owner.name} · ${cat.label} yeni firma`}
-                            maxLength={160}
+                            maxLength={FIRM_NAME_MAX}
                           />
                           <button type="submit" className="cl-btn primary sm" disabled={busy.has(`new:${owner.name}:${cat.key}`) || !adding.value.trim()}>Ekle</button>
                           <button type="button" className="cl-btn sm" onClick={() => setAdding(null)}>Kapat</button>

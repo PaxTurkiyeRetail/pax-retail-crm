@@ -11,7 +11,7 @@ export async function GET(req: Request) {
     const me = await requireActivityReadOrThrow();
     const url = new URL(req.url);
     const activity_id = (url.searchParams.get('activity_id') ?? '').trim();
-    if (!activity_id) return NextResponse.json({ message: 'activity_id gerekli' }, { status: 400 });
+    if (!activity_id) return NextResponse.json({ message: 'Aktivite bilgisi eksik. Sayfayı yenileyip tekrar deneyin.' }, { status: 400 });
 
     const admin = createPgAdminClient();
     const { data, error } = await admin
@@ -37,6 +37,6 @@ export async function GET(req: Request) {
       },
     });
   } catch (e: any) {
-    return NextResponse.json({ message: 'Yetkisiz' }, { status: e?.status || 401 });
+    return NextResponse.json({ message: 'Bu işlem için oturum açmanız ve yetkiniz olması gerekir.' }, { status: e?.status || 401 });
   }
 }
