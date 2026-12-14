@@ -14,7 +14,7 @@ export async function listPickerCustomers(
   admin: PgClient,
   options: { columns: string; ownerUserId?: string | null },
 ): Promise<any[]> {
-  let query = admin.from('musteriler').select(options.columns).order('musteri', { ascending: true }).limit(CUSTOMER_PICKER_LIMIT);
+  const query = admin.from('musteriler').select(options.columns).order('musteri', { ascending: true }).limit(CUSTOMER_PICKER_LIMIT);
   const { data, error } = await query;
   if (error) throw new ApiError('CUSTOMER_LIST_FAILED', error.message, 500);
   return (data ?? []).filter((row: any) => !isReportOnlyCustomer(row));
