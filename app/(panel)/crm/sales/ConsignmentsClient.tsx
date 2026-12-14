@@ -312,7 +312,7 @@ export default function ConsignmentsClient() {
                     </td>
                     <td style={tableCell}>{g.nearest ? <DueCell row={g.nearest} today={today} /> : <span style={hintStyle}>—</span>}</td>
                     <td style={tableCell}>
-                      <span style={{ ...pillBase, ...(g.open ? pillOk : pillMuted) }}>{g.open ? `${g.open} müşteride` : 'Kapalı'}</span>
+                      <GroupStatus rows={g.rows} />
                     </td>
                     <td style={{ ...tableCell, textAlign: 'right', fontWeight: 800, color: 'var(--text-2)' }}>{isOpen ? '▲' : '▼'}</td>
                   </tr>
@@ -455,6 +455,24 @@ export default function ConsignmentsClient() {
           </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+// Müşteri satırı durumu: hepsi aynıysa tek etiket ("Müşteride"), karışıksa durum başına adet.
+function GroupStatus({ rows }: { rows: ConsignmentRow[] }) {
+  const counts = new Map<ConsignmentStatus, number>();
+  for (const r of rows) counts.set(r.status, (counts.get(r.status) ?? 0) + 1);
+  const entries = [...counts];
+  if (entries.length === 1) {
+    const [s] = entries[0];
+    return <span style={{ ...pillBase, ...(s === 'active' ? pillOk : pillMuted) }}>{CONSIGNMENT_STATUS_LABEL[s]}</span>;
+  }
+  return (
+    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+      {entries.map(([s, n]) => (
+        <span key={s} style={{ ...pillBase, ...(s === 'active' ? pillOk : pillMuted), minHeight: 22, fontSize: 11 }}>{n} {CONSIGNMENT_STATUS_LABEL[s]}</span>
+      ))}
     </div>
   );
 }
