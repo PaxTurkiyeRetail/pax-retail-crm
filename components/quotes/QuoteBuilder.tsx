@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import ActivitySelect from '@/components/activities/ActivitySelect';
+import CustomerSelect from '@/components/ui/CustomerSelect';
 import { priceLine, sumLineTotals, type SaleType } from '@/lib/quotes/line-pricing';
 import { coerceSaleTypeForProduct, productAllowsSaleType, productUsageSuffix } from '@/lib/quotes/catalog';
 import QuoteGmuFields, { emptyGmu, gmuPayload, type GmuDraft } from '@/components/quotes/QuoteGmuFields';
@@ -161,10 +161,7 @@ export default function QuoteBuilder({ showHero = false }: Props) {
         <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>📋 Teklif Detayları</h3>
         <div>
           <label htmlFor="quote-customer" className="pax-label" style={{ display: 'block', marginBottom: 8 }}>Müşteri *</label>
-          <ActivitySelect id="quote-customer" label="Müşteri" value={customerId} onValueChange={setCustomerId} className="pax-input" required style={{ width: '100%', minHeight: 48, fontSize: 16 }}>
-            <option value="">Müşteri seç...</option>
-            {customers.map(c => <option key={c.id} value={c.id}>{c.musteri}</option>)}
-          </ActivitySelect>
+          <CustomerSelect id="quote-customer" customers={customers} value={customerId} onChange={setCustomerId} style={{ width: '100%', minHeight: 48, fontSize: 16 }} />
           {selectedCustomer && (
             <div style={{ marginTop: 8, fontSize: 13, color: 'var(--text-3)' }}>
               {selectedCustomer.sektor && `${selectedCustomer.sektor} • `}

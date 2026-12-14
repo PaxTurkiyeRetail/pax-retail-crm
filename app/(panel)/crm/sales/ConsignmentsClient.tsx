@@ -2,6 +2,7 @@
 
 // Konsinye Cihaz Takibi — müşteriye konsinye verilen cihazlar: kimde, hangi model, kaç adet, süre ne zaman doluyor.
 
+import CustomerSelect from '@/components/ui/CustomerSelect';
 import { Fragment, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import {
   CONSIGNMENT_STATUS_LABEL, daysLeft, dueState, formatGsm, groupActive, gsmDigits, isValidGsm, parseSerials,
@@ -405,10 +406,7 @@ export default function ConsignmentsClient() {
             ) : (
               <label style={fieldStyle}>
                 <span style={labelStyle}>Müşteri</span>
-                <select value={form.customer_id} onChange={(e) => setForm({ ...form, customer_id: e.target.value })} style={inputStyle}>
-                  <option value="">Seçin…</option>
-                  {(customers ?? []).map((c) => <option key={c.id} value={c.id}>{c.musteri}</option>)}
-                </select>
+                <CustomerSelect customers={customers} value={form.customer_id} onChange={(id) => setForm((f) => (f ? { ...f, customer_id: id } : f))} style={inputStyle} />
               </label>
             )}
             {form.id ? (

@@ -65,9 +65,19 @@ export async function POST(request: Request) {
     );
     const customer = rows[0];
     if (!customer) return NextResponse.json({ message: 'Müşteri bulunamadı.' }, { status: 404 });
-    const isManager = userHasPermission(me, 'quote.update.any');
-    if (!isManager && String(customer.owner_user_id ?? '') !== me.id) {
-      return NextResponse.json({ message: 'Bu firma sizin portföyünüzde değil; satış kaydını firmanın sorumlusu ya da yönetim açabilir.' }, { status: 403 });
+    // Portföy kısıtı kaldırıldı (12.2026): account'lar tüm müşterilere satış girebilir.
+
+    // Konsinyeden satışa: satış açılmadan ÖNCE cihazlar doğrulanır (aynı müşteri, hâlâ müşteride);
+    // biri bile uymazsa satış hiç oluşmaz — yarım iş kalmaz.
+    const consignmentIds = [...new Set(input.consignment_ids ?? [])];
+    if (consignmentIds.length) {
+      const check = await db.query<{ n: string }>(
+        `select count(*)::text as n from public.crm_consignments where id = any($1::uuid[]) and customer_id = $2 and status = 'active'`,
+        [consignmentIds, input.customer_id],
+      );
+      if (Number(check.rows[0]?.n ?? 0) !== consignmentIds.length) {
+        return NextResponse.json({ message: 'Konsinye cihazlardan bazıları artık bu müşteride değil ya da zaten kapatılmış; sayfayı yenileyip tekrar deneyin.' }, { status: 409 });
+      }
     }
 
     // Anlaşma fiyatı yalnız quote.price.override ile (13.10.2026).
@@ -116,11 +126,11 @@ export async function POST(request: Request) {
     }
 
     let consignmentsSold = 0;
-    if (result.id && input.consignment_ids?.length) {
+    if (result.id && consignmentIds.length) {
       const sold = await db.query(
-        `update public.crm_consignments set status = 'sold', closed_date = $3::date
+        `update public.crm_consignments set status = 'sold', closed_date = $3::date, sale_id = $4::uuid
           where id = any($1::uuid[]) and customer_id = $2 and status = 'active'`,
-        [input.consignment_ids, input.customer_id, input.sale_date],
+        [consignmentIds, input.customer_id, input.sale_date, result.id],
       );
       consignmentsSold = sold.rowCount ?? 0;
     }

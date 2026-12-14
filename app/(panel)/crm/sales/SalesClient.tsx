@@ -11,6 +11,7 @@
 // Satış Kanalı (027): Banka · Direkt Satış · Kanal — Forecast'in parametre listesi; Satış Tipi
 // (Satış / Kiralama) ayrı kavramdır, ikisi karıştırılmaz.
 
+import CustomerSelect from '@/components/ui/CustomerSelect';
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { safeFetch } from '@/lib/quotes/safe-fetch';
 import Link from 'next/link';
@@ -667,10 +668,7 @@ export default function SalesClient() {
             <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
               <label style={fieldStyle}>
                 <span style={labelStyle}>Müşteri *</span>
-                <select value={newCustomer} onChange={(e) => setNewCustomer(e.target.value)} style={inputStyle}>
-                  <option value="">{options ? 'Seçin' : 'Yükleniyor…'}</option>
-                  {(options?.customers ?? []).map((customer) => <option key={customer.id} value={customer.id}>{customer.musteri}</option>)}
-                </select>
+                <CustomerSelect customers={options?.customers} value={newCustomer} onChange={setNewCustomer} style={inputStyle} />
               </label>
               <label style={fieldStyle}>
                 <span style={labelStyle}>Satış Tarihi *</span>
