@@ -23,7 +23,10 @@ describe('consignments shared', () => {
     expect(parseSerials('A1 A2\tA3, A4')).toEqual(['A1', 'A2', 'A3', 'A4']);
   });
   it('limits and formats GSM', () => {
-    expect(gsmDigits('+90 (555) 123-45-67 99')).toBe('90555123456');
+    expect(gsmDigits('+90 (555) 123-45-67 99')).toBe('05551234567');
+    expect(gsmDigits('555 123 45 67')).toBe('05551234567');
+    expect(gsmDigits('5')).toBe('05');
+    expect(gsmDigits('')).toBe('');
     expect(formatGsm('05551234567')).toBe('0555 123 45 67');
     expect(formatGsm('0555')).toBe('0555');
     expect(isValidGsm('0555 123 45 67')).toBe(true);

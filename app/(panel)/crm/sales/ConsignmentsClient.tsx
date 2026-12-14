@@ -55,6 +55,7 @@ export default function ConsignmentsClient() {
   const [products, setProducts] = useState<Product[]>([]);
   const [form, setForm] = useState<FormState | null>(null);
   const [saving, setSaving] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [formErr, setFormErr] = useState<string | null>(null);
   const today = todayKey();
 
@@ -157,6 +158,31 @@ export default function ConsignmentsClient() {
       consignment_date: row.consignment_date, duration_days: String(row.duration_days),
       contact_name: row.contact_name ?? '', contact_gsm: gsmDigits(row.contact_gsm ?? ''), note: row.note ?? '', status: row.status,
     });
+  }
+
+  // Tek tıkla iade: kayıt "İade alındı" olur, kapanış tarihi bugün.
+  async function markReturned(row: ConsignmentRow) {
+    if (!window.confirm(`${row.musteri} — ${row.model} (${row.serial_no ?? 'seri yok'}) iade alındı olarak işaretlensin mi?`)) return;
+    setBusyId(row.id);
+    setMsg(null);
+    try {
+      const res = await fetch('/api/consignments/update', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          id: row.id, model: row.model, serial_no: row.serial_no ?? '', consignment_date: row.consignment_date,
+          duration_days: row.duration_days, contact_name: row.contact_name ?? '', contact_gsm: row.contact_gsm ?? '',
+          note: row.note ?? '', status: 'returned', closed_date: today,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json?.message || 'İade kaydedilemedi.');
+      setMsg(`${row.model} (${row.serial_no}) iade alındı.`);
+      await load();
+    } catch (error) {
+      setMsg(error instanceof Error ? error.message : 'İade kaydedilemedi.');
+    } finally {
+      setBusyId(null);
+    }
   }
 
   async function save() {
@@ -309,7 +335,14 @@ export default function ConsignmentsClient() {
                                   <span style={{ ...pillBase, ...(row.status === 'active' ? pillOk : pillMuted) }}>{CONSIGNMENT_STATUS_LABEL[row.status]}</span>
                                   {row.closed_date ? <div style={hintStyle}>{fmtDate(row.closed_date)}</div> : null}
                                 </td>
-                                <td style={{ ...tableCell, textAlign: 'right' }}>{canEdit ? <button type="button" onClick={() => openEdit(row)} style={ghostButton}>Düzenle</button> : null}</td>
+                                <td style={{ ...tableCell, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                  {canEdit && row.status === 'active' ? (
+                                    <button type="button" onClick={() => void markReturned(row)} style={{ ...ghostButton, marginRight: 6 }} disabled={busyId === row.id}>
+                                      {busyId === row.id ? 'Alınıyor…' : 'Geri Al'}
+                                    </button>
+                                  ) : null}
+                                  {canEdit ? <button type="button" onClick={() => openEdit(row)} style={ghostButton}>Düzenle</button> : null}
+                                </td>
                               </tr>
                             ))}
                           </tbody>

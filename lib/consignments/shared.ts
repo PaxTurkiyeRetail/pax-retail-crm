@@ -63,10 +63,16 @@ export function parseSerials(text: string): string[] {
   return out;
 }
 
-/** GSM yalnız rakam, en çok 11 hane (0 5xx xxx xx xx). Yazarken kullanılır. */
+/**
+ * GSM yalnız rakam, her zaman 0 ile başlar, en çok 11 hane (0 5xx xxx xx xx).
+ * "+90 555…", "90555…", "555…" → "0555…". Kullanıcı 0 yazmak zorunda değil.
+ */
 export const GSM_MAX_DIGITS = 11;
 export function gsmDigits(text: string): string {
-  return String(text ?? '').replace(/\D/g, '').slice(0, GSM_MAX_DIGITS);
+  let d = String(text ?? '').replace(/\D/g, '');
+  if (d.startsWith('90') && d.length > 10) d = d.slice(2);
+  if (d && !d.startsWith('0')) d = `0${d}`;
+  return d.slice(0, GSM_MAX_DIGITS);
 }
 
 /** "05551234567" → "0555 123 45 67" (eksik hanede olduğu kadar). */
@@ -75,10 +81,9 @@ export function formatGsm(text: string | null | undefined): string {
   return [d.slice(0, 4), d.slice(4, 7), d.slice(7, 9), d.slice(9, 11)].filter(Boolean).join(' ');
 }
 
-/** Geçerli GSM: 10 hane (5xx…) veya 11 hane (05xx…). */
+/** Geçerli GSM: normalize edilince tam 05xx xxx xx xx. */
 export function isValidGsm(text: string): boolean {
-  const d = String(text ?? '').replace(/\D/g, '');
-  return /^5\d{9}$/.test(d) || /^05\d{9}$/.test(d);
+  return /^05\d{9}$/.test(gsmDigits(text));
 }
 
 export type GroupCount = { key: string; label: string; active: number; overdue: number };

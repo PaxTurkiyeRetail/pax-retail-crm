@@ -2,7 +2,7 @@ import 'server-only';
 import { z } from 'zod';
 import { db } from '@/lib/db';
 import { ApiError } from '@/lib/http/api-error';
-import { isValidGsm, type ConsignmentRow } from './shared';
+import { gsmDigits, isValidGsm, type ConsignmentRow } from './shared';
 
 const dayKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tarih YYYY-AA-GG olmalı.');
 const optText = z.string().trim().max(200).optional().nullable().transform((v) => v || null);
@@ -13,10 +13,10 @@ const itemSchema = z.object({
   serials: z.array(z.string().trim().min(1).max(80)).min(1, 'Her ürün için en az bir seri no girin.').max(500),
 });
 
-// GSM: boş olabilir; doluysa 10 (5xx…) / 11 (05xx…) hane. Rakamlar saklanır.
+// GSM: boş olabilir; doluysa 0'lı 11 hane olarak saklanır (05551234567).
 const gsmSchema = z.string().trim().max(30).optional().nullable()
-  .transform((v) => (v ? v.replace(/\D/g, '') : null))
-  .refine((v) => v === null || isValidGsm(v), 'GSM 05xx xxx xx xx biçiminde olmalı.');
+  .transform((v) => (v ? gsmDigits(v) || null : null))
+  .refine((v) => v === null || isValidGsm(v), 'İlgili kişi GSM eksik ya da hatalı: 0555 123 45 67 gibi 11 hane olmalı.');
 
 export const consignmentCreateSchema = z.object({
   customer_id: z.guid('Müşteri seçin.'),
