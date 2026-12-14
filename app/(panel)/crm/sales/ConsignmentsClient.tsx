@@ -88,7 +88,8 @@ export default function ConsignmentsClient() {
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(json?.message || 'Müşteri / ürün listesi yüklenemedi.');
     setCustomers(json.customers ?? []);
-    setProducts((json.products ?? []).filter((p: Product) => p.product_type === 'device' && p.name));
+    // Fiziksel her şey: cihaz, çevre birimi, set. Hizmet (recurring) kalemleri konsinye olmaz.
+    setProducts((json.products ?? []).filter((p: Product) => PHYSICAL_TYPES.includes(p.product_type) && p.name));
   }, [customers]);
 
   const filtered = useMemo(() => {
@@ -110,11 +111,11 @@ export default function ConsignmentsClient() {
   const byModel = useMemo(() => groupActive(rows, 'model', today), [rows, today]);
   const overdueCount = active.filter((r) => dueState(r, today) === 'overdue').length;
   const soonCount = active.filter((r) => dueState(r, today) === 'soon').length;
-  // Seçilebilir modeller: yalnız Ürün & Fiyat Yönetimi'ndeki cihazlar (tek doğru kaynak).
-  const models = useMemo(
-    () => [...new Set(products.map((p) => p.name.trim()))].sort((a, b) => a.localeCompare(b, 'tr')),
-    [products],
-  );
+  // Seçilebilir modeller: yalnız Ürün & Fiyat Yönetimi'ndeki aktif fiziksel ürünler (tek doğru kaynak), tipe göre gruplu.
+  const modelGroups = useMemo(() => PHYSICAL_TYPES.map((type) => ({
+    type,
+    names: [...new Set(products.filter((p) => p.product_type === type).map((p) => p.name.trim()))].sort((a, b) => a.localeCompare(b, 'tr')),
+  })).filter((g) => g.names.length), [products]);
 
   async function openCreate() {
     setFormErr(null);
@@ -291,7 +292,7 @@ export default function ConsignmentsClient() {
               <>
                 <label style={fieldStyle}>
                   <span style={labelStyle}>Model</span>
-                  <ModelSelect value={form.model} models={models} onChange={(model) => setForm({ ...form, model })} />
+                  <ModelSelect value={form.model} models={modelGroups} onChange={(model) => setForm({ ...form, model })} />
                 </label>
                 <label style={fieldStyle}>
                   <span style={labelStyle}>Seri No</span>
@@ -306,7 +307,7 @@ export default function ConsignmentsClient() {
                   return (
                     <div key={index} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 10, display: 'grid', gap: 8 }}>
                       <div style={{ display: 'grid', gap: 8, gridTemplateColumns: '1fr 90px auto', alignItems: 'center' }}>
-                        <ModelSelect value={line.model} models={models} onChange={(model) => setLine(index, { model })} />
+                        <ModelSelect value={line.model} models={modelGroups} onChange={(model) => setLine(index, { model })} />
                         <input type="number" min={1} max={500} value={line.quantity} onChange={(e) => setLine(index, { quantity: e.target.value })} style={inputStyle} aria-label="Adet" title="Adet" disabled={count > 0} />
                         {form.items.length > 1
                           ? <button type="button" onClick={() => setForm({ ...form, items: form.items.filter((_, i) => i !== index) })} style={ghostButton} title="Kalemi kaldır">✕</button>
@@ -375,12 +376,21 @@ export default function ConsignmentsClient() {
 }
 
 // Model yalnız Ürün & Fiyat Yönetimi kataloğundan seçilir; eski kayıttaki katalog dışı model korunur.
-function ModelSelect({ value, models, onChange }: { value: string; models: string[]; onChange: (model: string) => void }) {
-  const list = value && !models.includes(value) ? [value, ...models] : models;
+const PHYSICAL_TYPES = ['device', 'peripheral', 'bundle'];
+const TYPE_LABEL: Record<string, string> = { device: 'Cihazlar', peripheral: 'Çevre Birimleri', bundle: 'Setler' };
+type ModelGroup = { type: string; names: string[] };
+
+function ModelSelect({ value, models, onChange }: { value: string; models: ModelGroup[]; onChange: (model: string) => void }) {
+  const known = models.some((g) => g.names.includes(value));
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} style={inputStyle} aria-label="Model">
       <option value="">Model seçin…</option>
-      {list.map((m) => <option key={m} value={m}>{m}</option>)}
+      {value && !known ? <option value={value}>{value}</option> : null}
+      {models.map((g) => (
+        <optgroup key={g.type} label={TYPE_LABEL[g.type] ?? g.type}>
+          {g.names.map((m) => <option key={m} value={m}>{m}</option>)}
+        </optgroup>
+      ))}
     </select>
   );
 }
