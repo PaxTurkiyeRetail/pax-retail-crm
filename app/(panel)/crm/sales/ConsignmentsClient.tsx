@@ -49,7 +49,7 @@ export default function ConsignmentsClient() {
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [q, setQ] = useState('');
-  const [status, setStatus] = useState<'' | ConsignmentStatus>('active');
+  const [status, setStatus] = useState<'' | ConsignmentStatus>('');
   const [onlyDue, setOnlyDue] = useState(false);
   const [customers, setCustomers] = useState<Customer[] | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
@@ -118,7 +118,7 @@ export default function ConsignmentsClient() {
       const contact = list.find((r) => r.contact_name || r.contact_gsm) ?? null;
       return {
         id: list[0].customer_id, musteri: list[0].musteri, sorumlu: list[0].sorumlu, rows: list, open: open.length, nearest, contact,
-        models: [...models].map(([m, n]) => `${m} ×${n}`).join(', '),
+        models: [...models].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'tr')),
       };
     }).sort((a, b) => (a.nearest?.due_date ?? '9999').localeCompare(b.nearest?.due_date ?? '9999') || a.musteri.localeCompare(b.musteri, 'tr'));
   }, [filtered]);
@@ -316,8 +316,19 @@ export default function ConsignmentsClient() {
                 <Fragment key={g.id}>
                   <tr style={{ borderBottom: '1px solid var(--border)', cursor: 'pointer' }} onClick={() => toggle(g.id)}>
                     <td style={tableCell}><div style={{ fontWeight: 700 }}>{g.musteri}</div>{g.sorumlu ? <div style={hintStyle}>{g.sorumlu}</div> : null}</td>
-                    <td style={{ ...tableCell, fontWeight: 800 }}>{g.rows.length}</td>
-                    <td style={tableCell}>{g.models}</td>
+                    <td style={tableCell}>
+                      <div style={{ fontWeight: 800, fontSize: 16 }}>{g.rows.length} <span style={{ ...hintStyle, fontWeight: 700 }}>cihaz</span></div>
+                      {g.open !== g.rows.length ? <div style={hintStyle}>{g.open} müşteride</div> : null}
+                    </td>
+                    <td style={tableCell}>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {g.models.map(([m, n]) => (
+                          <span key={m} style={{ ...pillBase, ...pillMuted, minHeight: 26, fontWeight: 700, gap: 6 }}>
+                            {m}<b style={{ background: 'var(--card)', borderRadius: 999, padding: '0 7px', fontWeight: 800 }}>{n}</b>
+                          </span>
+                        ))}
+                      </div>
+                    </td>
                     <td style={tableCell}>
                       <div>{g.contact?.contact_name || '—'}</div>
                       {g.contact?.contact_gsm ? <a href={`tel:${gsmDigits(g.contact.contact_gsm)}`} onClick={(e) => e.stopPropagation()} style={{ ...hintStyle, color: 'inherit' }}>{formatGsm(g.contact.contact_gsm)}</a> : null}
