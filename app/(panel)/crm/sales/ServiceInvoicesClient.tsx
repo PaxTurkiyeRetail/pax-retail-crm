@@ -12,6 +12,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
+import { formatDayShort } from '@/lib/utils';
 import SalesReportDownload from '@/components/sales/SalesReportDownload';
 import {
   computeLineTotals,
@@ -55,11 +56,7 @@ type Draft = {
 const uid = () => Math.random().toString(36).slice(2);
 const newLine = (service_key = ''): DraftLine => ({ uid: uid(), service_key, quantity: '1', unit_price: '' });
 const todayIso = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' });
-const fmtDate = (value: string | null) => {
-  if (!value) return '—';
-  const date = new Date(`${String(value).slice(0, 10)}T00:00:00`);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString('tr-TR', { day: '2-digit', month: 'short', year: 'numeric' });
-};
+const fmtDate = formatDayShort;
 /** "12.500,50" / "12500.5" → 12500.5 (TR ve EN yazımı). */
 const parseMoney = (raw: string): number => {
   const text = String(raw ?? '').replace(/\s/g, '');

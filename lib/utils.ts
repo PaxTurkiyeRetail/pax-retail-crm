@@ -15,6 +15,17 @@ export function formatDate(value?: string | null): string {
 }
 
 /**
+ * Gün tarihi kısa ay adıyla: "14 Ara 2026". 'YYYY-MM-DD' (veya ISO) bekler; gün kaymasın diye
+ * yerel gece yarısı olarak okunur. null/geçersiz → '—'.
+ */
+export function formatDayShort(value?: string | null): string {
+  if (!value) return '—';
+  const d = new Date(`${String(value).slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('tr-TR', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+/**
  * Tarih + saat (Onaylar gibi hassas işlemler için)
  */
 export function formatDateTime(value?: string | null): string {

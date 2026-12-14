@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import LiveBoard from '@/components/reports/LiveBoard';
 import PhaseReport from '@/app/(panel)/crm/reports/phase-report/PhaseReportClient';
 import { appToast } from '@/lib/app-toast';
+import { formatDayShort } from '@/lib/utils';
 import { istanbulDateKey, shiftDateKey } from '@/lib/activities/activity-date';
 import { followupPptxFileName } from '@/lib/reports/seller-followup-pptx-shared';
 import '@/styles/seller-followup.css';
@@ -99,12 +100,7 @@ function formatNumber(value: number) {
   return Number(value ?? 0).toLocaleString('tr-TR');
 }
 
-function formatDate(value: string | null) {
-  if (!value) return '—';
-  const date = new Date(`${value}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleDateString('tr-TR', { day: '2-digit', month: 'short', year: 'numeric' });
-}
+const formatDate = formatDayShort;
 
 // Gün/hafta İstanbul saatine göre (UTC'de gece 00-03 arası bir önceki güne kayıyordu).
 function todayInput() {
