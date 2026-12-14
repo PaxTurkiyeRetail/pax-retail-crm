@@ -160,28 +160,40 @@ export default function ConsignmentsClient() {
     });
   }
 
-  // Tek tıkla iade: kayıt "İade alındı" olur, kapanış tarihi bugün.
-  async function markReturned(row: ConsignmentRow) {
-    if (!window.confirm(`${row.musteri} — ${row.model} (${row.serial_no ?? 'seri yok'}) iade alındı olarak işaretlensin mi?`)) return;
-    setBusyId(row.id);
+  // Konsinyeyi sonuçlandır: cihaz(lar) iade alındı ya da satışa döndü; kapanış tarihi bugün.
+  // Tek cihaz veya müşterinin müşterideki tüm cihazları için çalışır.
+  async function closeRows(list: ConsignmentRow[], next: 'returned' | 'sold', busyKey: string) {
+    const targets = list.filter((r) => r.status === 'active');
+    if (!targets.length) return;
+    const verb = next === 'returned' ? 'iade alındı' : 'satışa döndü';
+    const what = targets.length === 1
+      ? `${targets[0].model} (${targets[0].serial_no ?? 'seri yok'})`
+      : `${targets.length} cihaz (${[...new Set(targets.map((r) => r.model))].join(', ')})`;
+    if (!window.confirm(`${targets[0].musteri} — ${what} ${verb} olarak işaretlensin mi?`)) return;
+    setBusyId(busyKey);
     setMsg(null);
+    let done = 0;
     try {
-      const res = await fetch('/api/consignments/update', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          id: row.id, model: row.model, serial_no: row.serial_no ?? '', consignment_date: row.consignment_date,
-          duration_days: row.duration_days, contact_name: row.contact_name ?? '', contact_gsm: row.contact_gsm ?? '',
-          note: row.note ?? '', status: 'returned', closed_date: today,
-        }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json?.message || 'İade kaydedilemedi.');
-      setMsg(`${row.model} (${row.serial_no}) iade alındı.`);
-      await load();
+      for (const row of targets) {
+        const res = await fetch('/api/consignments/update', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            id: row.id, model: row.model, serial_no: row.serial_no ?? '', consignment_date: row.consignment_date,
+            duration_days: row.duration_days, contact_name: row.contact_name ?? '', contact_gsm: row.contact_gsm ?? '',
+            note: row.note ?? '', status: next, closed_date: today,
+          }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(`${row.model} (${row.serial_no}): ${json?.message || 'kaydedilemedi.'}`);
+        done += 1;
+      }
+      setMsg(`${targets[0].musteri}: ${what} ${verb}.${next === 'sold' ? ' Satış kaydını Satışlar sekmesinden girmeyi unutmayın.' : ''}`);
     } catch (error) {
-      setMsg(error instanceof Error ? error.message : 'İade kaydedilemedi.');
+      const reason = error instanceof Error ? error.message : 'kaydedilemedi.';
+      setMsg(done ? `${done}/${targets.length} cihaz işlendi, kalanı durdu — ${reason}` : reason);
     } finally {
       setBusyId(null);
+      await load();
     }
   }
 
@@ -319,6 +331,13 @@ export default function ConsignmentsClient() {
                   {isOpen ? (
                     <tr style={{ borderBottom: '1px solid var(--border)' }}>
                       <td colSpan={7} style={{ padding: '0 12px 12px 28px', background: 'var(--surface-2)' }}>
+                        {canEdit && g.open > 1 ? (
+                          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', padding: '10px 0 4px' }}>
+                            <span style={{ ...hintStyle, alignSelf: 'center', marginRight: 'auto' }}>Müşterideki {g.open} cihazın hepsi için:</span>
+                            <button type="button" onClick={() => void closeRows(g.rows, 'returned', g.id)} style={ghostButton} disabled={Boolean(busyId)}>Tümünü Geri Al</button>
+                            <button type="button" onClick={() => void closeRows(g.rows, 'sold', g.id)} style={ghostButton} disabled={Boolean(busyId)}>Tümünü Satışa Çevir</button>
+                          </div>
+                        ) : null}
                         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                           <thead>
                             <tr>{['Model', 'Seri No', 'Konsinye Tarihi', 'Süre', 'Bitiş', 'Durum', ''].map((h, i) => <th key={i} style={tableHead}>{h}</th>)}</tr>
@@ -337,9 +356,10 @@ export default function ConsignmentsClient() {
                                 </td>
                                 <td style={{ ...tableCell, textAlign: 'right', whiteSpace: 'nowrap' }}>
                                   {canEdit && row.status === 'active' ? (
-                                    <button type="button" onClick={() => void markReturned(row)} style={{ ...ghostButton, marginRight: 6 }} disabled={busyId === row.id}>
-                                      {busyId === row.id ? 'Alınıyor…' : 'Geri Al'}
-                                    </button>
+                                    <>
+                                      <button type="button" onClick={() => void closeRows([row], 'returned', row.id)} style={{ ...ghostButton, marginRight: 6 }} disabled={Boolean(busyId)}>Geri Al</button>
+                                      <button type="button" onClick={() => void closeRows([row], 'sold', row.id)} style={{ ...ghostButton, marginRight: 6 }} disabled={Boolean(busyId)}>Satışa Çevir</button>
+                                    </>
                                   ) : null}
                                   {canEdit ? <button type="button" onClick={() => openEdit(row)} style={ghostButton}>Düzenle</button> : null}
                                 </td>
