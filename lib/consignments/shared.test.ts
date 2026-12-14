@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, daysLeft, dueState, groupActive, parseSerials, type ConsignmentRow } from './shared';
+import { addDays, daysLeft, dueState, formatGsm, groupActive, gsmDigits, isValidGsm, parseSerials, type ConsignmentRow } from './shared';
 
 const row = (over: Partial<ConsignmentRow>): ConsignmentRow => ({
   id: '1', customer_id: 'c1', musteri: 'A', sorumlu: null, model: 'A920', serial_no: 'S1',
@@ -21,6 +21,15 @@ describe('consignments shared', () => {
   it('parses serial lists without blanks or duplicates', () => {
     expect(parseSerials('S1\n s2 ,S1;\n\nS3')).toEqual(['S1', 's2', 'S3']);
     expect(parseSerials('A1 A2\tA3, A4')).toEqual(['A1', 'A2', 'A3', 'A4']);
+  });
+  it('limits and formats GSM', () => {
+    expect(gsmDigits('+90 (555) 123-45-67 99')).toBe('90555123456');
+    expect(formatGsm('05551234567')).toBe('0555 123 45 67');
+    expect(formatGsm('0555')).toBe('0555');
+    expect(isValidGsm('0555 123 45 67')).toBe(true);
+    expect(isValidGsm('5551234567')).toBe(true);
+    expect(isValidGsm('0555 123')).toBe(false);
+    expect(isValidGsm('02121234567')).toBe(false);
   });
   it('groups only active devices', () => {
     const rows = [row({ id: '1' }), row({ id: '2', due_date: '2026-12-01' }), row({ id: '3', status: 'sold' }), row({ id: '4', customer_id: 'c2', musteri: 'B', model: 'a920 ' })];

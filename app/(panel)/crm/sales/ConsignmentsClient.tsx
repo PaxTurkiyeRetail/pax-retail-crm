@@ -2,16 +2,18 @@
 
 // Konsinye Cihaz Takibi — müşteriye konsinye verilen cihazlar: kimde, hangi model, kaç adet, süre ne zaman doluyor.
 
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import {
-  CONSIGNMENT_STATUS_LABEL, daysLeft, dueState, groupActive, parseSerials,
+  CONSIGNMENT_STATUS_LABEL, daysLeft, dueState, formatGsm, groupActive, gsmDigits, isValidGsm, parseSerials,
   type ConsignmentRow, type ConsignmentStatus,
 } from '@/lib/consignments/shared';
+import { istanbulDayKey } from '@/lib/reports/live-board-shared';
+import { formatDayShort } from '@/lib/utils';
 import { buildWorkbookBlob, dateCell, downloadBlob } from '@/lib/xlsx/simple-workbook';
 
 type Customer = { id: string; musteri: string };
 type Product = { id: string; name: string; product_type: string };
-type ItemLine = { model: string; quantity: string; serials: string };
+type ItemLine = { model: string; serials: string[]; draft: string };
 
 type FormState = {
   id: string | null;
@@ -27,19 +29,13 @@ type FormState = {
   status: ConsignmentStatus;
 };
 
-function todayKey() {
-  const now = new Date();
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-}
-
-function fmtDate(key: string | null) {
-  if (!key) return '—';
-  const [y, m, d] = key.slice(0, 10).split('-');
-  return `${d}.${m}.${y}`;
-}
+const todayKey = () => istanbulDayKey(new Date());
+const fmtDate = (key: string | null) => formatDayShort(key ?? undefined);
 
 const DEFAULT_DURATION_DAYS = '90';
-const emptyLine = (): ItemLine => ({ model: '', quantity: '1', serials: '' });
+const emptyLine = (): ItemLine => ({ model: '', serials: [], draft: '' });
+// Kalemin kesinleşmiş seri'leri + henüz Enter'lanmamış taslak.
+const lineSerials = (line: ItemLine) => [...line.serials, ...parseSerials(line.draft)];
 
 const emptyForm = (): FormState => ({
   id: null, customer_id: '', model: '', serials: '', items: [emptyLine()], consignment_date: todayKey(), duration_days: DEFAULT_DURATION_DAYS,
@@ -106,6 +102,32 @@ export default function ConsignmentsClient() {
     });
   }, [rows, q, status, onlyDue, today]);
 
+  // Liste: müşteri başına tek satır; cihazlar açılır alt satırda.
+  const customerGroups = useMemo(() => {
+    const map = new Map<string, ConsignmentRow[]>();
+    for (const row of filtered) {
+      const list = map.get(row.customer_id);
+      if (list) list.push(row); else map.set(row.customer_id, [row]);
+    }
+    return [...map.values()].map((list) => {
+      const open = list.filter((r) => r.status === 'active');
+      const nearest = [...open].sort((a, b) => a.due_date.localeCompare(b.due_date))[0] ?? null;
+      const models = new Map<string, number>();
+      for (const r of list) models.set(r.model, (models.get(r.model) ?? 0) + 1);
+      const contact = list.find((r) => r.contact_name || r.contact_gsm) ?? null;
+      return {
+        id: list[0].customer_id, musteri: list[0].musteri, sorumlu: list[0].sorumlu, rows: list, open: open.length, nearest, contact,
+        models: [...models].map(([m, n]) => `${m} ×${n}`).join(', '),
+      };
+    }).sort((a, b) => (a.nearest?.due_date ?? '9999').localeCompare(b.nearest?.due_date ?? '9999') || a.musteri.localeCompare(b.musteri, 'tr'));
+  }, [filtered]);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const toggle = (id: string) => setExpanded((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+
   const active = useMemo(() => rows.filter((r) => r.status === 'active'), [rows]);
   const byCustomer = useMemo(() => groupActive(rows, 'customer', today), [rows, today]);
   const byModel = useMemo(() => groupActive(rows, 'model', today), [rows, today]);
@@ -133,12 +155,21 @@ export default function ConsignmentsClient() {
     setForm({
       id: row.id, customer_id: row.customer_id, model: row.model, serials: row.serial_no ?? '', items: [],
       consignment_date: row.consignment_date, duration_days: String(row.duration_days),
-      contact_name: row.contact_name ?? '', contact_gsm: row.contact_gsm ?? '', note: row.note ?? '', status: row.status,
+      contact_name: row.contact_name ?? '', contact_gsm: gsmDigits(row.contact_gsm ?? ''), note: row.note ?? '', status: row.status,
     });
   }
 
   async function save() {
     if (!form) return;
+    const items = form.items.map((line) => ({ model: line.model, serials: [...new Set(lineSerials(line))] }));
+    const problem = form.id
+      ? (!form.model ? 'Model seçin.' : !form.serials.trim() ? 'Seri no zorunlu.' : null)
+      : !form.customer_id ? 'Müşteri seçin.'
+        : items.some((i) => !i.model) ? 'Her ürün için model seçin.'
+          : items.some((i) => !i.serials.length) ? 'Her ürün için en az bir seri no girin.'
+            : null;
+    const gsmProblem = form.contact_gsm && !isValidGsm(form.contact_gsm) ? 'GSM 05xx xxx xx xx biçiminde olmalı.' : null;
+    if (problem || gsmProblem) { setFormErr(problem || gsmProblem); return; }
     setSaving(true);
     setFormErr(null);
     try {
@@ -155,7 +186,7 @@ export default function ConsignmentsClient() {
           method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
             ...common, customer_id: form.customer_id,
-            items: form.items.map((line) => ({ model: line.model, quantity: Number(line.quantity), serials: parseSerials(line.serials) })),
+            items,
           }),
         });
       const json = await res.json().catch(() => ({}));
@@ -185,7 +216,9 @@ export default function ConsignmentsClient() {
     downloadBlob(blob, `Konsinye_Cihazlar_${today}.xlsx`);
   }
 
-  const totalQty = form && !form.id ? form.items.reduce((sum, line) => sum + (Number(line.quantity) || 0), 0) : 0;
+  const totalQty = form && !form.id ? form.items.reduce((sum, line) => sum + lineSerials(line).length, 0) : 0;
+  // Tüm kalemlerdeki seri'ler: aynı seri iki kez girilemesin.
+  const usedSerials = new Set(form && !form.id ? form.items.flatMap((line) => line.serials.map((s) => s.toLocaleUpperCase('tr'))) : []);
   const setLine = (index: number, patch: Partial<ItemLine>) => {
     if (!form) return;
     setForm({ ...form, items: form.items.map((line, i) => (i === index ? { ...line, ...patch } : line)) });
@@ -232,42 +265,62 @@ export default function ConsignmentsClient() {
       </section>
 
       <section style={{ ...surface, padding: 0, overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1100 }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 980 }}>
           <thead>
             <tr style={{ borderBottom: '1px solid var(--border)' }}>
-              {['Müşteri', 'Model', 'Seri No', 'Konsinye Tarihi', 'Süre', 'Bitiş', 'İlgili Kişi', 'GSM', 'Durum', ''].map((h) => <th key={h} style={tableHead}>{h}</th>)}
+              {['Müşteri', 'Cihaz', 'Modeller', 'İlgili Kişi', 'En Yakın Bitiş', 'Durum', ''].map((h, i) => <th key={i} style={tableHead}>{h}</th>)}
             </tr>
           </thead>
           <tbody>
-            {filtered.length ? filtered.map((row) => {
-              const state = dueState(row, today);
-              const left = daysLeft(row.due_date, today);
+            {customerGroups.length ? customerGroups.map((g) => {
+              const isOpen = expanded.has(g.id);
               return (
-                <tr key={row.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                  <td style={tableCell}><div style={{ fontWeight: 700 }}>{row.musteri}</div>{row.sorumlu ? <div style={hintStyle}>{row.sorumlu}</div> : null}</td>
-                  <td style={tableCell}>{row.model}</td>
-                  <td style={{ ...tableCell, fontFamily: 'ui-monospace, monospace' }}>{row.serial_no || <span style={hintStyle}>—</span>}</td>
-                  <td style={tableCell}>{fmtDate(row.consignment_date)}</td>
-                  <td style={tableCell}>{row.duration_days} gün</td>
-                  <td style={tableCell}>
-                    <div>{fmtDate(row.due_date)}</div>
-                    {state === 'closed' ? null : (
-                      <span style={{ ...pillBase, ...(state === 'overdue' ? pillBad : state === 'soon' ? pillWarn : pillOk), minHeight: 22, fontSize: 11 }}>
-                        {left < 0 ? `${-left} gün geçti` : left === 0 ? 'Bugün doluyor' : `${left} gün kaldı`}
-                      </span>
-                    )}
-                  </td>
-                  <td style={tableCell}>{row.contact_name || '—'}</td>
-                  <td style={tableCell}>{row.contact_gsm ? <a href={`tel:${row.contact_gsm.replace(/\s+/g, '')}`} style={{ color: 'inherit' }}>{row.contact_gsm}</a> : '—'}</td>
-                  <td style={tableCell}>
-                    <span style={{ ...pillBase, ...(row.status === 'active' ? pillOk : pillMuted) }}>{CONSIGNMENT_STATUS_LABEL[row.status]}</span>
-                    {row.closed_date ? <div style={hintStyle}>{fmtDate(row.closed_date)}</div> : null}
-                  </td>
-                  <td style={tableCell}>{canEdit ? <button type="button" onClick={() => openEdit(row)} style={ghostButton}>Düzenle</button> : null}</td>
-                </tr>
+                <Fragment key={g.id}>
+                  <tr style={{ borderBottom: '1px solid var(--border)', cursor: 'pointer' }} onClick={() => toggle(g.id)}>
+                    <td style={tableCell}><div style={{ fontWeight: 700 }}>{g.musteri}</div>{g.sorumlu ? <div style={hintStyle}>{g.sorumlu}</div> : null}</td>
+                    <td style={{ ...tableCell, fontWeight: 800 }}>{g.rows.length}</td>
+                    <td style={tableCell}>{g.models}</td>
+                    <td style={tableCell}>
+                      <div>{g.contact?.contact_name || '—'}</div>
+                      {g.contact?.contact_gsm ? <a href={`tel:${gsmDigits(g.contact.contact_gsm)}`} onClick={(e) => e.stopPropagation()} style={{ ...hintStyle, color: 'inherit' }}>{formatGsm(g.contact.contact_gsm)}</a> : null}
+                    </td>
+                    <td style={tableCell}>{g.nearest ? <DueCell row={g.nearest} today={today} /> : <span style={hintStyle}>—</span>}</td>
+                    <td style={tableCell}>
+                      <span style={{ ...pillBase, ...(g.open ? pillOk : pillMuted) }}>{g.open ? `${g.open} müşteride` : 'Kapalı'}</span>
+                    </td>
+                    <td style={{ ...tableCell, textAlign: 'right', fontWeight: 800, color: 'var(--text-2)' }}>{isOpen ? '▲' : '▼'}</td>
+                  </tr>
+                  {isOpen ? (
+                    <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                      <td colSpan={7} style={{ padding: '0 12px 12px 28px', background: 'var(--surface-2)' }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                          <thead>
+                            <tr>{['Model', 'Seri No', 'Konsinye Tarihi', 'Süre', 'Bitiş', 'Durum', ''].map((h, i) => <th key={i} style={tableHead}>{h}</th>)}</tr>
+                          </thead>
+                          <tbody>
+                            {g.rows.map((row) => (
+                              <tr key={row.id} style={{ borderTop: '1px solid var(--border)' }}>
+                                <td style={tableCell}>{row.model}</td>
+                                <td style={{ ...tableCell, fontFamily: 'ui-monospace, monospace' }}>{row.serial_no || <span style={hintStyle}>—</span>}</td>
+                                <td style={tableCell}>{fmtDate(row.consignment_date)}</td>
+                                <td style={tableCell}>{row.duration_days} gün</td>
+                                <td style={tableCell}><DueCell row={row} today={today} /></td>
+                                <td style={tableCell}>
+                                  <span style={{ ...pillBase, ...(row.status === 'active' ? pillOk : pillMuted) }}>{CONSIGNMENT_STATUS_LABEL[row.status]}</span>
+                                  {row.closed_date ? <div style={hintStyle}>{fmtDate(row.closed_date)}</div> : null}
+                                </td>
+                                <td style={{ ...tableCell, textAlign: 'right' }}>{canEdit ? <button type="button" onClick={() => openEdit(row)} style={ghostButton}>Düzenle</button> : null}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </td>
+                    </tr>
+                  ) : null}
+                </Fragment>
               );
             }) : (
-              <tr><td colSpan={10} style={{ ...tableCell, textAlign: 'center', color: 'var(--text-3)', padding: 24 }}>{loading ? 'Yükleniyor…' : 'Kayıt yok.'}</td></tr>
+              <tr><td colSpan={7} style={{ ...tableCell, textAlign: 'center', color: 'var(--text-3)', padding: 24 }}>{loading ? 'Yükleniyor…' : 'Kayıt yok.'}</td></tr>
             )}
           </tbody>
         </table>
@@ -296,34 +349,28 @@ export default function ConsignmentsClient() {
                 </label>
                 <label style={fieldStyle}>
                   <span style={labelStyle}>Seri No</span>
-                  <input value={form.serials} onChange={(e) => setForm({ ...form, serials: e.target.value })} style={inputStyle} placeholder="Bilinmiyorsa boş bırakın" />
+                  <input value={form.serials} onChange={(e) => setForm({ ...form, serials: e.target.value })} style={{ ...inputStyle, fontFamily: 'ui-monospace, monospace' }} maxLength={80} required />
                 </label>
               </>
             ) : (
               <div style={{ ...fieldStyle, gap: 10 }}>
                 <span style={labelStyle}>Ürünler</span>
                 {form.items.map((line, index) => {
-                  const count = parseSerials(line.serials).length;
+                  const count = lineSerials(line).length;
                   return (
                     <div key={index} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 10, display: 'grid', gap: 8 }}>
-                      <div style={{ display: 'grid', gap: 8, gridTemplateColumns: '1fr 90px auto', alignItems: 'center' }}>
+                      <div style={{ display: 'grid', gap: 8, gridTemplateColumns: '1fr auto auto', alignItems: 'center' }}>
                         <ModelSelect value={line.model} models={modelGroups} onChange={(model) => setLine(index, { model })} />
-                        <input type="number" min={1} max={500} value={line.quantity} onChange={(e) => setLine(index, { quantity: e.target.value })} style={inputStyle} aria-label="Adet" title="Adet" disabled={count > 0} />
+                        <span style={{ ...pillBase, ...(count ? pillOk : pillMuted) }} title="Adet = girilen seri no sayısı">{count} adet</span>
                         {form.items.length > 1
                           ? <button type="button" onClick={() => setForm({ ...form, items: form.items.filter((_, i) => i !== index) })} style={ghostButton} title="Kalemi kaldır">✕</button>
                           : <span />}
                       </div>
-                      <textarea
-                        value={line.serials}
-                        onChange={(e) => {
-                          const n = parseSerials(e.target.value).length;
-                          setLine(index, { serials: e.target.value, ...(n > 0 ? { quantity: String(n) } : {}) });
-                        }}
-                        rows={3}
-                        style={{ ...inputStyle, padding: 10, minHeight: 70, resize: 'vertical', fontFamily: 'ui-monospace, monospace' }}
-                        placeholder="Seri no'lar (opsiyonel) — her satıra bir tane, ya da virgül / boşluk ile ayırın. Excel'den veya barkod okuyucudan yapıştırabilirsiniz."
+                      <SerialInput
+                        line={line}
+                        used={usedSerials}
+                        onChange={(patch) => setLine(index, patch)}
                       />
-                      <span style={hintStyle}>{count > 0 ? `${count} seri no → adet ${count}` : 'Seri no girilmezse adet kadar seri nosuz kayıt açılır.'}</span>
                     </div>
                   );
                 })}
@@ -344,11 +391,15 @@ export default function ConsignmentsClient() {
               </label>
               <label style={fieldStyle}>
                 <span style={labelStyle}>İlgili Kişi</span>
-                <input value={form.contact_name} onChange={(e) => setForm({ ...form, contact_name: e.target.value })} style={inputStyle} />
+                <input value={form.contact_name} onChange={(e) => setForm({ ...form, contact_name: e.target.value })} style={inputStyle} maxLength={120} />
               </label>
               <label style={fieldStyle}>
                 <span style={labelStyle}>İlgili Kişi GSM</span>
-                <input value={form.contact_gsm} onChange={(e) => setForm({ ...form, contact_gsm: e.target.value })} style={inputStyle} placeholder="05xx xxx xx xx" />
+                <input
+                  value={formatGsm(form.contact_gsm)}
+                  onChange={(e) => setForm({ ...form, contact_gsm: gsmDigits(e.target.value) })}
+                  inputMode="tel" autoComplete="tel" style={inputStyle} placeholder="05xx xxx xx xx"
+                />
               </label>
             </div>
             {form.id ? (
@@ -371,6 +422,74 @@ export default function ConsignmentsClient() {
           </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function DueCell({ row, today }: { row: ConsignmentRow; today: string }) {
+  const state = dueState(row, today);
+  const left = daysLeft(row.due_date, today);
+  return (
+    <>
+      <div>{fmtDate(row.due_date)}</div>
+      {state === 'closed' ? null : (
+        <span style={{ ...pillBase, ...(state === 'overdue' ? pillBad : state === 'soon' ? pillWarn : pillOk), minHeight: 22, fontSize: 11 }}>
+          {left < 0 ? `${-left} gün geçti` : left === 0 ? 'Bugün doluyor' : `${left} gün kaldı`}
+        </span>
+      )}
+    </>
+  );
+}
+
+// Seri no etiket girişi: Enter / boşluk / virgül ile ekle, çoklu yapıştır, ✕ ile sil, boşken Backspace son etiketi siler.
+function SerialInput({ line, used, onChange }: { line: ItemLine; used: Set<string>; onChange: (patch: Partial<ItemLine>) => void }) {
+  const [dupes, setDupes] = useState<string[]>([]);
+  function commit(text: string, keepTail: boolean) {
+    const parts = text.split(/[\s,;]+/);
+    const tail = keepTail ? parts.pop() ?? '' : '';
+    const seen = new Set(used);
+    const added: string[] = [];
+    const skipped: string[] = [];
+    for (const raw of parts) {
+      const serial = raw.trim().slice(0, 80);
+      if (!serial) continue;
+      const key = serial.toLocaleUpperCase('tr');
+      if (seen.has(key)) { skipped.push(serial); continue; }
+      seen.add(key);
+      added.push(serial);
+    }
+    setDupes(skipped);
+    onChange({ serials: [...line.serials, ...added], draft: tail });
+  }
+  return (
+    <div style={{ display: 'grid', gap: 6 }}>
+      <div style={{ ...inputStyle, minHeight: 46, height: 'auto', padding: 6, display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+        {line.serials.map((serial, i) => (
+          <span key={serial} style={{ ...pillBase, ...pillMuted, minHeight: 28, gap: 6, fontFamily: 'ui-monospace, monospace' }}>
+            {serial}
+            <button
+              type="button"
+              onClick={() => onChange({ serials: line.serials.filter((_, j) => j !== i) })}
+              style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'inherit', padding: 0, fontSize: 13 }}
+              aria-label={`${serial} sil`}
+            >✕</button>
+          </span>
+        ))}
+        <input
+          value={line.draft}
+          onChange={(e) => (/[\s,;]/.test(e.target.value) ? commit(e.target.value, true) : onChange({ draft: e.target.value }))}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') { e.preventDefault(); commit(line.draft, false); }
+            else if (e.key === 'Backspace' && !line.draft && line.serials.length) onChange({ serials: line.serials.slice(0, -1) });
+          }}
+          onBlur={() => line.draft.trim() && commit(line.draft, false)}
+          placeholder={line.serials.length ? 'Seri no ekle…' : 'Seri no okutun / yazın, Enter'}
+          style={{ flex: '1 1 160px', minWidth: 120, border: 'none', outline: 'none', background: 'transparent', color: 'var(--text)', fontFamily: 'ui-monospace, monospace', fontSize: 14, minHeight: 30 }}
+        />
+      </div>
+      <span style={hintStyle}>
+        {dupes.length ? `Zaten eklenmiş, atlandı: ${dupes.join(', ')}` : 'Enter, boşluk veya virgül ile ekleyin. Excel / barkod okuyucudan toplu yapıştırabilirsiniz.'}
+      </span>
     </div>
   );
 }

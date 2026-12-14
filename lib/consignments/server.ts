@@ -2,19 +2,21 @@ import 'server-only';
 import { z } from 'zod';
 import { db } from '@/lib/db';
 import { ApiError } from '@/lib/http/api-error';
-import type { ConsignmentRow } from './shared';
+import { isValidGsm, type ConsignmentRow } from './shared';
 
 const dayKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tarih YYYY-AA-GG olmalı.');
 const optText = z.string().trim().max(200).optional().nullable().transform((v) => v || null);
 
-// Bir müşteriye birden çok ürün: her kalem model + adet; seri no opsiyonel (girilirse adet kadar).
+// Bir müşteriye birden çok ürün: her kalem model + seri no'lar (zorunlu); adet = seri no sayısı.
 const itemSchema = z.object({
   model: z.string().trim().min(1, 'Model seçin.').max(120),
-  quantity: z.coerce.number().int().min(1, 'Adet en az 1.').max(500),
-  serials: z.array(z.string().trim().min(1).max(80)).max(500).default([]),
-}).refine((item) => item.serials.length === 0 || item.serials.length === item.quantity, {
-  message: 'Seri no sayısı adetle aynı olmalı (ya da seri no boş bırakın).',
+  serials: z.array(z.string().trim().min(1).max(80)).min(1, 'Her ürün için en az bir seri no girin.').max(500),
 });
+
+// GSM: boş olabilir; doluysa 10 (5xx…) / 11 (05xx…) hane. Rakamlar saklanır.
+const gsmSchema = z.string().trim().max(30).optional().nullable()
+  .transform((v) => (v ? v.replace(/\D/g, '') : null))
+  .refine((v) => v === null || isValidGsm(v), 'GSM 05xx xxx xx xx biçiminde olmalı.');
 
 export const consignmentCreateSchema = z.object({
   customer_id: z.guid('Müşteri seçin.'),
@@ -22,18 +24,18 @@ export const consignmentCreateSchema = z.object({
   consignment_date: dayKey,
   duration_days: z.coerce.number().int().min(1, 'Süre en az 1 gün.').max(3650),
   contact_name: optText,
-  contact_gsm: z.string().trim().max(30).optional().nullable().transform((v) => v || null),
+  contact_gsm: gsmSchema,
   note: z.string().trim().max(1000).optional().nullable().transform((v) => v || null),
 });
 
 export const consignmentUpdateSchema = z.object({
   id: z.guid(),
   model: z.string().trim().min(1).max(120),
-  serial_no: z.string().trim().max(80).optional().nullable().transform((v) => v || null),
+  serial_no: z.string().trim().min(1, 'Seri no zorunlu.').max(80),
   consignment_date: dayKey,
   duration_days: z.coerce.number().int().min(1).max(3650),
   contact_name: optText,
-  contact_gsm: z.string().trim().max(30).optional().nullable().transform((v) => v || null),
+  contact_gsm: gsmSchema,
   note: z.string().trim().max(1000).optional().nullable().transform((v) => v || null),
   status: z.enum(['active', 'returned', 'sold']),
   closed_date: dayKey.optional().nullable(),
@@ -82,18 +84,18 @@ export async function createConsignments(
   if (clash.length) {
     throw new ApiError('SERIAL_IN_USE', `Bu seri no'lar zaten müşteride görünüyor: ${clash.map((c) => `${c.serial_no} (${c.musteri})`).join(', ')}`, 409);
   }
-  const total = input.items.reduce((sum, item) => sum + item.quantity, 0);
+  const total = allSerials.length;
   if (total > 500) throw new ApiError('TOO_MANY', 'Tek seferde en çok 500 cihaz girilebilir.', 400);
   const client = await db.connect();
   try {
     await client.query('begin');
     for (const item of input.items) {
-      for (let i = 0; i < item.quantity; i += 1) {
+      for (const serial of item.serials) {
         await client.query(
           `insert into public.crm_consignments
              (customer_id, model, serial_no, consignment_date, duration_days, contact_name, contact_gsm, note, created_by, created_by_name)
            values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-          [input.customer_id, item.model, item.serials[i] ?? null, input.consignment_date, input.duration_days,
+          [input.customer_id, item.model, serial, input.consignment_date, input.duration_days,
             input.contact_name, input.contact_gsm, input.note, actor.id, actor.name],
         );
       }
