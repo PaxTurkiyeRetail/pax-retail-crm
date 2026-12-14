@@ -1,6 +1,7 @@
 import { requirePermissionOrThrow, requireScreenAccessOrThrow } from '@/lib/authz';
 import SalesClient from './SalesClient';
 import ServiceInvoicesClient from './ServiceInvoicesClient';
+import ConsignmentsClient from './ConsignmentsClient';
 import SalesTabs, { resolveSalesTab } from './SalesTabs';
 
 // Satışlar — iki sekme (14.09): Cihaz Satışları (crm_sales) | Hizmet Faturaları (crm_service_invoices, 032).
@@ -12,7 +13,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   return (
     <div style={{ display: 'grid', gap: 14 }}>
       <SalesTabs active={tab} />
-      {tab === 'hizmet' ? <ServiceInvoicesClient /> : <SalesClient />}
+      {tab === 'hizmet' ? <ServiceInvoicesClient /> : tab === 'konsinye' ? <ConsignmentsClient /> : <SalesClient />}
     </div>
   );
 }

@@ -3,15 +3,17 @@ import Link from 'next/link';
 // Satışlar ekranı sekmeleri (14.09): Cihaz Satışları | Hizmet Faturaları.
 // Sekme URL'de (?tab=hizmet) durur → yer imi verilebilir, menü vurgusu /crm/sales'te kalır.
 // Sunucu bileşeni: istemci JS'i yok; renkler globals token'larından (kural 9).
-export type SalesTab = 'cihaz' | 'hizmet';
+export type SalesTab = 'cihaz' | 'hizmet' | 'konsinye';
 
 const TABS: Array<{ key: SalesTab; href: string; label: string; hint: string }> = [
   { key: 'cihaz', href: '/crm/sales', label: 'Cihaz Satışları', hint: 'tekliften ve teklifsiz satışlar · USD' },
   { key: 'hizmet', href: '/crm/sales?tab=hizmet', label: 'Hizmet Faturaları', hint: 'aylık entegrasyon / kullanım faturaları · TL & USD' },
+  { key: 'konsinye', href: '/crm/sales?tab=konsinye', label: 'Konsinye Cihazlar', hint: 'müşterideki konsinye cihazlar · süre takibi' },
 ];
 
 export function resolveSalesTab(value: string | string[] | undefined): SalesTab {
-  return (Array.isArray(value) ? value[0] : value) === 'hizmet' ? 'hizmet' : 'cihaz';
+  const raw = Array.isArray(value) ? value[0] : value;
+  return raw === 'hizmet' || raw === 'konsinye' ? raw : 'cihaz';
 }
 
 export default function SalesTabs({ active }: { active: SalesTab }) {
