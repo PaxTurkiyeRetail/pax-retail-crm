@@ -501,7 +501,7 @@ export default function CrmCustomersClient({ ownerOptions, allowedDepartments }:
     setMsg(null);
     if (!musteri.trim()) return setMsg('Müşteri adı zorunlu.');
     if (musteri.trim().length > CUSTOMER_NAME_MAX) return setMsg(`Müşteri adı en fazla ${CUSTOMER_NAME_MAX} karakter olabilir.`);
-    if (!/[p{L}p{N}]/u.test(musteri)) return setMsg('Müşteri adı harf veya rakam içermelidir.');
+    if (!/[\p{L}\p{N}]/u.test(musteri)) return setMsg('Müşteri adı harf veya rakam içermelidir.');
     if (!sorumlu.trim()) return setMsg('Sorumlu seçmek zorunlu.');
     if (mode === 'create' && !newPosTeblig && !/bank/i.test(isKolu)) return setMsg('EFT-POS / 507 seçimi zorunlu.');
     if (canManageClassification && !hasCustomerRole && !hasBusinessPartnerRole) {
