@@ -398,7 +398,7 @@ export default function ConsignmentsClient() {
       </section>
 
       {form ? (
-        <div style={modalBackdrop} onClick={() => !saving && setForm(null)}>
+        <div style={modalBackdrop}>
           <div style={modalCard} onClick={(e) => e.stopPropagation()}>
             <h2 style={{ margin: '0 0 10px', fontSize: 20 }}>{form.id ? 'Konsinye Kaydı Düzenle' : 'Konsinye Cihaz Ekle'}</h2>
             {form.id ? (

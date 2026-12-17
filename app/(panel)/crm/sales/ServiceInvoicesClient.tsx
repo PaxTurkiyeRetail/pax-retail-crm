@@ -434,7 +434,7 @@ export default function ServiceInvoicesClient() {
       </section>
 
       {draft ? (
-        <div style={modalBackdrop} onClick={() => setDraft(null)}>
+        <div style={modalBackdrop}>
           <div style={{ ...modalCard, width: 'min(820px, 100%)' }} onClick={(e) => e.stopPropagation()}>
             <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>{draft.id ? 'Hizmet Faturasını Düzenle' : 'Hizmet Faturası Ekle'}</h2>
             <p style={{ color: 'var(--text-3)', margin: '6px 0 14px', fontSize: 13 }}>

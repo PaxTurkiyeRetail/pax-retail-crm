@@ -568,7 +568,7 @@ export default function SalesClient() {
       </section>
 
       {editing ? (
-        <div style={modalBackdrop} onClick={() => setEditing(null)}>
+        <div style={modalBackdrop}>
           <div style={modalCard} onClick={(e) => e.stopPropagation()}>
             <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>Satışı Düzenle — {editing.musteri}</h2>
             <p style={{ color: 'var(--text-3)', margin: '6px 0 14px', fontSize: 13 }}>
@@ -652,7 +652,7 @@ export default function SalesClient() {
       ) : null}
 
       {creating ? (
-        <div style={modalBackdrop} onClick={() => setCreating(false)}>
+        <div style={modalBackdrop}>
           <div style={{ ...modalCard, width: 'min(760px, 100%)' }} onClick={(e) => e.stopPropagation()}>
             <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>{fromConsignment ? 'Konsinyeyi Satışa Çevir' : 'Satış Ekle (teklifsiz)'}</h2>
             {fromConsignment ? (
@@ -765,7 +765,7 @@ export default function SalesClient() {
       ) : null}
 
       {cancelling ? (
-        <div style={modalBackdrop} onClick={() => setCancelling(null)}>
+        <div style={modalBackdrop}>
           <div style={modalCard} onClick={(e) => e.stopPropagation()}>
             <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>
               {cancelling.status === 'active' ? 'Satışı İptal Et' : 'İptali Geri Al'} — {cancelling.musteri}
